@@ -32,7 +32,7 @@ export default function RootLayout({ children }) {
       <body className="min-h-full bg-background font-sans text-foreground">
         <RoleProvider>
           <DashboardLayout>{children}</DashboardLayout>
-          <Toaster position="bottom-right" />
+          <Toaster position="top-right" />
         </RoleProvider>
       </body>
     </html>

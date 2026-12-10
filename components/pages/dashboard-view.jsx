@@ -14,6 +14,7 @@ import {
 import { useRole } from "@/components/providers/role-provider"
 import { MOCK_FORECAST_DATA } from "@/lib/mock-forecast-data"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
+import { AiAssistantSheet } from "@/components/dashboard/ai-assistant-sheet"
 import {
   Card,
   CardContent,
@@ -301,6 +302,9 @@ export function DashboardView() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Floating AI Assistant Button + Slide-out Chat Sheet */}
+      <AiAssistantSheet />
     </div>
   )
 }

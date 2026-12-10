@@ -2,6 +2,9 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { useForm, Controller, useWatch } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { z } from "zod"
 import {
   Plus,
   CalendarDays,
@@ -52,6 +55,36 @@ import { Label } from "@/components/ui/label"
 
 const CATEGORIES = ["Holiday", "Commercial", "Sports"]
 const IMPACT_LEVELS = ["High", "Medium", "Low"]
+
+const declareEventSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(5, "Title must be at least 5 characters."),
+    startDate: z.string().min(1, "Start Date is required."),
+    endDate: z.string().optional().default(""),
+    category: z.enum(["Holiday", "Commercial", "Sports"], {
+      error: "Please select a category.",
+    }),
+    impact: z.enum(["High", "Medium", "Low"]),
+  })
+  .refine(
+    (data) =>
+      !data.startDate || !data.endDate || data.endDate >= data.startDate,
+    {
+      message: "End Date must be on or after Start Date.",
+      path: ["endDate"],
+    }
+  )
+
+const DEFAULT_FORM_VALUES = {
+  title: "",
+  startDate: "",
+  endDate: "",
+  category: "Holiday",
+  impact: "High",
+}
 
 const CATEGORY_META = {
   Holiday: {
@@ -127,81 +160,55 @@ export function EventsView() {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [dialogOpen, setDialogOpen] = React.useState(false)
 
-  // Modal form state
-  const [title, setTitle] = React.useState("")
-  const [startDate, setStartDate] = React.useState("")
-  const [endDate, setEndDate] = React.useState("")
-  const [category, setCategory] = React.useState("Holiday")
-  const [impact, setImpact] = React.useState("High")
-  const [formError, setFormError] = React.useState("")
+  const {
+    register,
+    control,
+    handleSubmit,
+    setValue,
+    getValues,
+    reset,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(declareEventSchema),
+    defaultValues: DEFAULT_FORM_VALUES,
+  })
 
-  const resetForm = () => {
-    setTitle("")
-    setStartDate("")
-    setEndDate("")
-    setCategory("Holiday")
-    setImpact("High")
-    setFormError("")
-  }
+  const watchedStartDate = useWatch({ control, name: "startDate" })
 
   const handleOpenChange = (open) => {
     setDialogOpen(open)
     if (!open) {
-      resetForm()
+      reset(DEFAULT_FORM_VALUES)
     }
   }
 
-  const handleCategoryChange = (nextCategory) => {
-    setCategory(nextCategory)
-    const meta = CATEGORY_META[nextCategory]
-    if (meta) {
-      setImpact(meta.defaultImpact)
-    }
-  }
-
-  const handleSubmit = (e) => {
-    e.preventDefault()
-
-    const trimmedTitle = title.trim()
-    if (!trimmedTitle) {
-      setFormError("Please enter an event title.")
-      return
-    }
-    if (!startDate || !endDate) {
-      setFormError("Please select both a start date and an end date.")
-      return
-    }
-    if (endDate < startDate) {
-      setFormError("End date must be on or after the start date.")
-      return
-    }
-    if (!category) {
-      setFormError("Please select a category.")
-      return
-    }
+  const onSubmit = (values) => {
+    const resolvedEndDate = values.endDate || values.startDate
 
     const { event, recalculated } = declareEvent({
-      title: trimmedTitle,
-      category,
-      startDate,
-      endDate,
-      impact,
+      title: values.title,
+      category: values.category,
+      startDate: values.startDate,
+      endDate: resolvedEndDate,
+      impact: values.impact,
       institution: roleConfig.institution,
     })
 
-    if (categoryFilter !== "All" && categoryFilter !== category) {
+    if (categoryFilter !== "All" && categoryFilter !== values.category) {
       setCategoryFilter("All")
     }
     setSearchQuery("")
-    resetForm()
+    reset(DEFAULT_FORM_VALUES)
     setDialogOpen(false)
 
-    toast.success(`Declared "${event.title}"`, {
+    toast.success("Event Declared Successfully", {
       description: recalculated
-        ? "Forecast recalculated (+20%) and a new High-severity alert was created."
-        : "Added to schedule and a new volume alert was created.",
+        ? `"${event.title}" added — forecast recalculated (+20%) and alert created.`
+        : `"${event.title}" added to the schedule and alert created.`,
     })
   }
+
+  const startDateRegister = register("startDate")
 
   const filteredEvents = React.useMemo(() => {
     return events.filter((event) => {
@@ -462,96 +469,139 @@ export function EventsView() {
               </DialogDescription>
             </DialogHeader>
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-              <div className="grid gap-2">
+            <form
+              onSubmit={handleSubmit(onSubmit)}
+              noValidate
+              className="flex flex-col gap-4"
+            >
+              <div className="grid gap-1.5">
                 <Label htmlFor="event-title">Title</Label>
                 <Input
                   id="event-title"
                   placeholder="e.g., New Year Retail Surge"
-                  value={title}
-                  onChange={(e) => {
-                    setTitle(e.target.value)
-                    if (formError) setFormError("")
-                  }}
-                  required
+                  aria-invalid={!!errors.title}
+                  {...register("title")}
                 />
+                {errors.title && (
+                  <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                    {errors.title.message}
+                  </p>
+                )}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-2">
+                <div className="grid gap-1.5">
                   <Label htmlFor="event-start-date">Start Date</Label>
                   <Input
                     id="event-start-date"
                     type="date"
-                    value={startDate}
+                    aria-invalid={!!errors.startDate}
+                    {...startDateRegister}
                     onChange={(e) => {
+                      startDateRegister.onChange(e)
                       const nextStart = e.target.value
-                      setStartDate(nextStart)
-                      if (!endDate || endDate < nextStart) {
-                        setEndDate(nextStart)
+                      const currentEnd = getValues("endDate")
+                      if (nextStart && (!currentEnd || currentEnd < nextStart)) {
+                        setValue("endDate", nextStart, { shouldValidate: true })
                       }
-                      if (formError) setFormError("")
                     }}
-                    required
                   />
+                  {errors.startDate && (
+                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                      {errors.startDate.message}
+                    </p>
+                  )}
                 </div>
 
-                <div className="grid gap-2">
+                <div className="grid gap-1.5">
                   <Label htmlFor="event-end-date">End Date</Label>
                   <Input
                     id="event-end-date"
                     type="date"
-                    value={endDate}
-                    min={startDate || undefined}
-                    onChange={(e) => {
-                      setEndDate(e.target.value)
-                      if (formError) setFormError("")
-                    }}
-                    required
+                    min={watchedStartDate || undefined}
+                    aria-invalid={!!errors.endDate}
+                    {...register("endDate")}
                   />
+                  {errors.endDate && (
+                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                      {errors.endDate.message}
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-2">
+                <div className="grid gap-1.5">
                   <Label htmlFor="event-category">Category</Label>
-                  <Select value={category} onValueChange={handleCategoryChange}>
-                    <SelectTrigger id="event-category" className="w-full">
-                      <SelectValue placeholder="Select category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CATEGORIES.map((cat) => (
-                        <SelectItem key={cat} value={cat}>
-                          {cat}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Controller
+                    control={control}
+                    name="category"
+                    render={({ field }) => (
+                      <Select
+                        value={field.value}
+                        onValueChange={(nextCategory) => {
+                          field.onChange(nextCategory)
+                          const meta = CATEGORY_META[nextCategory]
+                          if (meta) {
+                            setValue("impact", meta.defaultImpact)
+                          }
+                        }}
+                      >
+                        <SelectTrigger
+                          id="event-category"
+                          className="w-full"
+                          aria-invalid={!!errors.category}
+                        >
+                          <SelectValue placeholder="Select category" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CATEGORIES.map((cat) => (
+                            <SelectItem key={cat} value={cat}>
+                              {cat}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {errors.category && (
+                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                      {errors.category.message}
+                    </p>
+                  )}
                 </div>
 
-                <div className="grid gap-2">
+                <div className="grid gap-1.5">
                   <Label htmlFor="event-impact">Expected Impact</Label>
-                  <Select value={impact} onValueChange={setImpact}>
-                    <SelectTrigger id="event-impact" className="w-full">
-                      <SelectValue placeholder="Select impact" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {IMPACT_LEVELS.map((level) => (
-                        <SelectItem key={level} value={level}>
-                          {level}
-                          {level === "High" ? " (+20% forecast)" : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Controller
+                    control={control}
+                    name="impact"
+                    render={({ field }) => (
+                      <Select
+                        value={field.value}
+                        onValueChange={field.onChange}
+                      >
+                        <SelectTrigger id="event-impact" className="w-full">
+                          <SelectValue placeholder="Select impact" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {IMPACT_LEVELS.map((level) => (
+                            <SelectItem key={level} value={level}>
+                              {level}
+                              {level === "High" ? " (+20% forecast)" : ""}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                  {errors.impact && (
+                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                      {errors.impact.message}
+                    </p>
+                  )}
                 </div>
               </div>
-
-              {formError && (
-                <p className="text-xs font-medium text-destructive">
-                  {formError}
-                </p>
-              )}
 
               <DialogFooter className="mt-2">
                 <Button

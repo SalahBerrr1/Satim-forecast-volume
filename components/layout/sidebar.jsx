@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { NAV_ITEMS } from "@/components/layout/nav-items"
 import { useRole } from "@/components/providers/role-provider"
+import { useFintechStore } from "@/store/use-fintech-store"
 
 const ROLE_ICONS = {
   "Central Admin": ShieldCheck,
@@ -24,6 +25,9 @@ const ROLE_ICONS = {
 function SidebarNavLinks({ collapsed = false, onNavigate }) {
   const pathname = usePathname()
   const { hasRole } = useRole()
+  const openAlertsCount = useFintechStore(
+    (state) => state.alerts.filter((a) => !a.acknowledged).length
+  )
   const visibleItems = NAV_ITEMS.filter((item) => hasRole(item.allowedRoles))
 
   return (
@@ -39,6 +43,13 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
           item.href === "/"
             ? pathname === "/"
             : pathname === item.href || pathname.startsWith(`${item.href}/`)
+
+        const badgeValue =
+          item.href === "/alerts"
+            ? openAlertsCount > 0
+              ? String(openAlertsCount)
+              : null
+            : item.badge
 
         return (
           <Link
@@ -66,7 +77,7 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
             {!collapsed && (
               <>
                 <span className="flex-1 truncate">{item.title}</span>
-                {item.badge && (
+                {badgeValue && (
                   <Badge
                     variant={isActive ? "secondary" : "destructive"}
                     className={cn(
@@ -75,7 +86,7 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
                         "bg-sidebar-primary-foreground/15 text-sidebar-primary-foreground"
                     )}
                   >
-                    {item.badge}
+                    {badgeValue}
                   </Badge>
                 )}
               </>

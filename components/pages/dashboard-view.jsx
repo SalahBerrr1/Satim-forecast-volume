@@ -10,9 +10,11 @@ import {
   CalendarClock,
   ShieldCheck,
   SlidersHorizontal,
+  RotateCcw,
 } from "lucide-react"
+import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
-import { MOCK_FORECAST_DATA } from "@/lib/mock-forecast-data"
+import { useFintechStore } from "@/store/use-fintech-store"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
 import { AiAssistantSheet } from "@/components/dashboard/ai-assistant-sheet"
 import {
@@ -27,24 +29,18 @@ import { Button } from "@/components/ui/button"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
-const ROLE_KPI_SUMMARY = {
+const ROLE_MAPE_SUMMARY = {
   "Central Admin": {
     mape: "1.6%",
     mapeDelta: "-0.3% vs prior 7d (24 banks)",
-    activeAlerts: 3,
-    alertsDetail: "1 critical, 2 warnings across network",
   },
   "Bank Admin": {
     mape: "2.1%",
     mapeDelta: "-0.2% vs prior 7d (institution)",
-    activeAlerts: 2,
-    alertsDetail: "1 threshold breach, 1 variance watch",
   },
   "Bank User": {
     mape: "2.1%",
     mapeDelta: "Rolling 7-day validation score",
-    activeAlerts: 1,
-    alertsDetail: "1 assigned alert pending review",
   },
 }
 
@@ -81,17 +77,33 @@ const FORECAST_WINDOWS = [
 
 export function DashboardView() {
   const { role, roleConfig } = useRole()
-  const kpi = ROLE_KPI_SUMMARY[role] || ROLE_KPI_SUMMARY["Central Admin"]
+  const forecastData = useFintechStore((state) => state.forecastData)
+  const alerts = useFintechStore((state) => state.alerts)
+  const lastRecalculatedEvent = useFintechStore(
+    (state) => state.lastRecalculatedEvent
+  )
+  const resetForecast = useFintechStore((state) => state.resetForecast)
+
+  const kpi = ROLE_MAPE_SUMMARY[role] || ROLE_MAPE_SUMMARY["Central Admin"]
 
   const nextPeak = React.useMemo(() => {
-    const forecastPoints = MOCK_FORECAST_DATA.filter(
+    const forecastPoints = forecastData.filter(
       (d) => d.forecast != null && d.historical == null
     )
     if (forecastPoints.length === 0) return null
     return forecastPoints.reduce((max, curr) =>
       curr.forecast > max.forecast ? curr : max
     )
-  }, [])
+  }, [forecastData])
+
+  const openAlerts = React.useMemo(
+    () => alerts.filter((a) => !a.acknowledged),
+    [alerts]
+  )
+  const highAlertsCount = openAlerts.filter((a) => a.severity === "High").length
+  const mediumAlertsCount = openAlerts.filter(
+    (a) => a.severity === "Medium"
+  ).length
 
   return (
     <div className="flex flex-col gap-6">
@@ -124,6 +136,31 @@ export function DashboardView() {
           </Link>
         </div>
       </div>
+
+      {/* Live Forecast Recalculation Banner */}
+      {lastRecalculatedEvent && (
+        <div className="flex flex-col gap-2 rounded-lg border border-orange-500/40 bg-orange-500/10 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 text-foreground">
+            <TrendingUp className="size-4 shrink-0 text-orange-600 dark:text-orange-400" />
+            <span>
+              Forecast recalculated (<strong>+20%</strong>) for high-impact
+              event: <strong>{lastRecalculatedEvent}</strong>.
+            </span>
+          </div>
+          <Button
+            variant="outline"
+            size="xs"
+            className="w-fit gap-1.5"
+            onClick={() => {
+              resetForecast()
+              toast.info("Forecast reset to baseline mock data")
+            }}
+          >
+            <RotateCcw className="size-3" />
+            Reset Baseline
+          </Button>
+        </div>
+      )}
 
       {/* 3 Required KPI Cards Above the Chart */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -192,10 +229,13 @@ export function DashboardView() {
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-baseline gap-2">
                 <span className="text-2xl font-bold tracking-tight">
-                  {kpi.activeAlerts}
+                  {openAlerts.length}
                 </span>
-                <Badge variant="destructive" className="text-[11px]">
-                  Action Needed
+                <Badge
+                  variant={openAlerts.length > 0 ? "destructive" : "secondary"}
+                  className="text-[11px]"
+                >
+                  {openAlerts.length > 0 ? "Action Needed" : "All Clear"}
                 </Badge>
               </div>
               <Link
@@ -207,7 +247,7 @@ export function DashboardView() {
               </Link>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              {kpi.alertsDetail}
+              {highAlertsCount} High, {mediumAlertsCount} Medium unacknowledged
             </p>
           </CardContent>
         </Card>
@@ -215,7 +255,7 @@ export function DashboardView() {
 
       {/* Historical vs Forecast ComposedChart */}
       <HistoricalForecastChart
-        data={MOCK_FORECAST_DATA}
+        data={forecastData}
         scopeLabel={roleConfig.scope}
       />
 

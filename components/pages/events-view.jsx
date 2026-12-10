@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
+import { useFintechStore } from "@/store/use-fintech-store"
 import {
   Card,
   CardContent,
@@ -50,6 +51,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
 const CATEGORIES = ["Holiday", "Commercial", "Sports"]
+const IMPACT_LEVELS = ["High", "Medium", "Low"]
 
 const CATEGORY_META = {
   Holiday: {
@@ -57,76 +59,20 @@ const CATEGORY_META = {
     badgeClass:
       "bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-300",
     defaultImpact: "High",
-    defaultLift: "+26%",
   },
   Commercial: {
     icon: ShoppingBag,
     badgeClass:
       "bg-blue-500/10 text-blue-700 border-blue-500/20 dark:text-blue-300",
     defaultImpact: "High",
-    defaultLift: "+21%",
   },
   Sports: {
     icon: Trophy,
     badgeClass:
       "bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-300",
     defaultImpact: "Medium",
-    defaultLift: "+14%",
   },
 }
-
-const INITIAL_EVENTS = [
-  {
-    id: "EVT-104",
-    title: "Year-End National Holiday",
-    category: "Holiday",
-    startDate: "2026-12-25",
-    endDate: "2026-12-26",
-    status: "Scheduled",
-    impact: "High",
-    expectedLift: "+28%",
-  },
-  {
-    id: "EVT-105",
-    title: "Winter Retail Mega Sale",
-    category: "Commercial",
-    startDate: "2026-12-18",
-    endDate: "2026-12-21",
-    status: "Scheduled",
-    impact: "High",
-    expectedLift: "+24%",
-  },
-  {
-    id: "EVT-106",
-    title: "Continental Cup Final",
-    category: "Sports",
-    startDate: "2026-12-14",
-    endDate: "2026-12-14",
-    status: "Scheduled",
-    impact: "Medium",
-    expectedLift: "+15%",
-  },
-  {
-    id: "EVT-107",
-    title: "Mid-Month Payroll & E-Commerce Peak",
-    category: "Commercial",
-    startDate: "2026-12-10",
-    endDate: "2026-12-12",
-    status: "Active",
-    impact: "High",
-    expectedLift: "+19%",
-  },
-  {
-    id: "EVT-108",
-    title: "Regional Marathon Weekend",
-    category: "Sports",
-    startDate: "2026-12-05",
-    endDate: "2026-12-06",
-    status: "Completed",
-    impact: "Low",
-    expectedLift: "+8%",
-  },
-]
 
 const shortDateFmt = new Intl.DateTimeFormat("en-US", {
   month: "short",
@@ -173,8 +119,10 @@ function getImpactVariant(impact) {
 
 export function EventsView() {
   const { role, roleConfig } = useRole()
+  const events = useFintechStore((state) => state.events)
+  const declareEvent = useFintechStore((state) => state.declareEvent)
+
   const canDeclareEvent = role !== "Central Admin"
-  const [events, setEvents] = React.useState(INITIAL_EVENTS)
   const [categoryFilter, setCategoryFilter] = React.useState("All")
   const [searchQuery, setSearchQuery] = React.useState("")
   const [dialogOpen, setDialogOpen] = React.useState(false)
@@ -184,6 +132,7 @@ export function EventsView() {
   const [startDate, setStartDate] = React.useState("")
   const [endDate, setEndDate] = React.useState("")
   const [category, setCategory] = React.useState("Holiday")
+  const [impact, setImpact] = React.useState("High")
   const [formError, setFormError] = React.useState("")
 
   const resetForm = () => {
@@ -191,6 +140,7 @@ export function EventsView() {
     setStartDate("")
     setEndDate("")
     setCategory("Holiday")
+    setImpact("High")
     setFormError("")
   }
 
@@ -198,6 +148,14 @@ export function EventsView() {
     setDialogOpen(open)
     if (!open) {
       resetForm()
+    }
+  }
+
+  const handleCategoryChange = (nextCategory) => {
+    setCategory(nextCategory)
+    const meta = CATEGORY_META[nextCategory]
+    if (meta) {
+      setImpact(meta.defaultImpact)
     }
   }
 
@@ -222,20 +180,15 @@ export function EventsView() {
       return
     }
 
-    const meta = CATEGORY_META[category] || CATEGORY_META.Holiday
-    const nextNumber = 104 + events.length + 1
-    const newEvent = {
-      id: `EVT-${nextNumber}`,
+    const { event, recalculated } = declareEvent({
       title: trimmedTitle,
       category,
       startDate,
       endDate,
-      status: "Scheduled",
-      impact: meta.defaultImpact,
-      expectedLift: meta.defaultLift,
-    }
+      impact,
+      institution: roleConfig.institution,
+    })
 
-    setEvents((prev) => [newEvent, ...prev])
     if (categoryFilter !== "All" && categoryFilter !== category) {
       setCategoryFilter("All")
     }
@@ -243,8 +196,10 @@ export function EventsView() {
     resetForm()
     setDialogOpen(false)
 
-    toast.success(`Declared "${newEvent.title}"`, {
-      description: `${newEvent.category} • ${formatDateRange(startDate, endDate)}`,
+    toast.success(`Declared "${event.title}"`, {
+      description: recalculated
+        ? "Forecast recalculated (+20%) and a new High-severity alert was created."
+        : "Added to schedule and a new volume alert was created.",
     })
   }
 
@@ -440,7 +395,7 @@ export function EventsView() {
                     className="flex items-center justify-between rounded-lg border bg-muted/30 px-3 py-2.5"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="flex size-7 items-center justify-center rounded-md bg-background border">
+                      <div className="flex size-7 items-center justify-center rounded-md border bg-background">
                         <Icon className="size-3.5 text-muted-foreground" />
                       </div>
                       <span className="text-sm font-medium">{cat}</span>
@@ -459,13 +414,13 @@ export function EventsView() {
                 Forecast Integration
               </CardTitle>
               <CardDescription>
-                Declared events adjust expected transaction volume and uncertainty bounds.
+                High-impact events automatically recalculate forecast volume (+20%) and trigger alerts.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <p className="text-xs text-muted-foreground leading-relaxed">
+              <p className="text-xs leading-relaxed text-muted-foreground">
                 {canDeclareEvent
-                  ? "Add upcoming holidays, commercial promotions, or major sports finals so the forecasting model accounts for traffic surges."
+                  ? "Declare upcoming holidays, commercial promotions, or major sports events to update the Dashboard forecast curve and alert feed."
                   : "As Central Admin, you oversee declared events across all member banks and review submissions in the Approvals queue."}
               </p>
               {canDeclareEvent ? (
@@ -498,99 +453,119 @@ export function EventsView() {
       {/* Declare New Event Dialog (Modal) — hidden for Central Admin */}
       {canDeclareEvent && (
         <Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Declare New Event</DialogTitle>
-            <DialogDescription>
-              Add a new calendar event to include in your local forecast schedule.
-            </DialogDescription>
-          </DialogHeader>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Declare New Event</DialogTitle>
+              <DialogDescription>
+                Add an event to global state. High-impact events recalculate the
+                forecast (+20%) and push a new alert.
+              </DialogDescription>
+            </DialogHeader>
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="event-title">Title</Label>
-              <Input
-                id="event-title"
-                placeholder="e.g., New Year Retail Surge"
-                value={title}
-                onChange={(e) => {
-                  setTitle(e.target.value)
-                  if (formError) setFormError("")
-                }}
-                required
-              />
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <div className="grid gap-2">
-                <Label htmlFor="event-start-date">Start Date</Label>
+                <Label htmlFor="event-title">Title</Label>
                 <Input
-                  id="event-start-date"
-                  type="date"
-                  value={startDate}
+                  id="event-title"
+                  placeholder="e.g., New Year Retail Surge"
+                  value={title}
                   onChange={(e) => {
-                    const nextStart = e.target.value
-                    setStartDate(nextStart)
-                    if (!endDate || endDate < nextStart) {
-                      setEndDate(nextStart)
-                    }
+                    setTitle(e.target.value)
                     if (formError) setFormError("")
                   }}
                   required
                 />
               </div>
 
-              <div className="grid gap-2">
-                <Label htmlFor="event-end-date">End Date</Label>
-                <Input
-                  id="event-end-date"
-                  type="date"
-                  value={endDate}
-                  min={startDate || undefined}
-                  onChange={(e) => {
-                    setEndDate(e.target.value)
-                    if (formError) setFormError("")
-                  }}
-                  required
-                />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="event-start-date">Start Date</Label>
+                  <Input
+                    id="event-start-date"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => {
+                      const nextStart = e.target.value
+                      setStartDate(nextStart)
+                      if (!endDate || endDate < nextStart) {
+                        setEndDate(nextStart)
+                      }
+                      if (formError) setFormError("")
+                    }}
+                    required
+                  />
+                </div>
+
+                <div className="grid gap-2">
+                  <Label htmlFor="event-end-date">End Date</Label>
+                  <Input
+                    id="event-end-date"
+                    type="date"
+                    value={endDate}
+                    min={startDate || undefined}
+                    onChange={(e) => {
+                      setEndDate(e.target.value)
+                      if (formError) setFormError("")
+                    }}
+                    required
+                  />
+                </div>
               </div>
-            </div>
 
-            <div className="grid gap-2">
-              <Label htmlFor="event-category">Category</Label>
-              <Select value={category} onValueChange={setCategory}>
-                <SelectTrigger id="event-category" className="w-full">
-                  <SelectValue placeholder="Select category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {CATEGORIES.map((cat) => (
-                    <SelectItem key={cat} value={cat}>
-                      {cat}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-2">
+                  <Label htmlFor="event-category">Category</Label>
+                  <Select value={category} onValueChange={handleCategoryChange}>
+                    <SelectTrigger id="event-category" className="w-full">
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CATEGORIES.map((cat) => (
+                        <SelectItem key={cat} value={cat}>
+                          {cat}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
 
-            {formError && (
-              <p className="text-xs font-medium text-destructive">
-                {formError}
-              </p>
-            )}
+                <div className="grid gap-2">
+                  <Label htmlFor="event-impact">Expected Impact</Label>
+                  <Select value={impact} onValueChange={setImpact}>
+                    <SelectTrigger id="event-impact" className="w-full">
+                      <SelectValue placeholder="Select impact" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {IMPACT_LEVELS.map((level) => (
+                        <SelectItem key={level} value={level}>
+                          {level}
+                          {level === "High" ? " (+20% forecast)" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
 
-            <DialogFooter className="mt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleOpenChange(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit">Add Event</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+              {formError && (
+                <p className="text-xs font-medium text-destructive">
+                  {formError}
+                </p>
+              )}
+
+              <DialogFooter className="mt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => handleOpenChange(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit">Add Event</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   )

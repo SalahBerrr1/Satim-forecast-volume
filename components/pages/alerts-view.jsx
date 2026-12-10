@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useRole } from "@/components/providers/role-provider"
+import { useFintechStore } from "@/store/use-fintech-store"
 import {
   Card,
   CardContent,
@@ -23,69 +24,6 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-
-const INITIAL_ALERTS = [
-  {
-    id: "ALT-904",
-    severity: "High",
-    title: "Instant Payment Volume Exceeded +18% Upper Bound",
-    institution: "Atlas Commercial Bank",
-    channel: "Instant Rails",
-    deviation: "+18.4%",
-    timestamp: "8 mins ago",
-    detail:
-      "Observed throughput hit 1,420 tx/s against a forecasted upper bound of 1,200 tx/s during the midday clearing window.",
-    acknowledged: false,
-  },
-  {
-    id: "ALT-903",
-    severity: "High",
-    title: "RTGS Liquidity Buffer Approaching Critical Threshold",
-    institution: "Central Clearing Authority",
-    channel: "RTGS Settlement",
-    deviation: "+15.2%",
-    timestamp: "24 mins ago",
-    detail:
-      "Net settlement demand is outpacing the intraday model projection ahead of the 15:00 treasury cutoff.",
-    acknowledged: false,
-  },
-  {
-    id: "ALT-902",
-    severity: "Medium",
-    title: "ACH Batch Clearing Queue Trending Above Baseline",
-    institution: "Meridian Retail Bank",
-    channel: "ACH Batch",
-    deviation: "+9.4%",
-    timestamp: "47 mins ago",
-    detail:
-      "Afternoon payroll file submissions are arriving earlier than expected, elevating processing load within the warning band.",
-    acknowledged: false,
-  },
-  {
-    id: "ALT-901",
-    severity: "Medium",
-    title: "Card Acquiring Spike Detected in Retail Segment",
-    institution: "Atlas Commercial Bank",
-    channel: "Card Network",
-    deviation: "+7.8%",
-    timestamp: "1 hour ago",
-    detail:
-      "POS authorization volume is elevated relative to historical Thursday baselines; monitor for sustained surge.",
-    acknowledged: false,
-  },
-  {
-    id: "ALT-898",
-    severity: "Low",
-    title: "Daily Volume Forecast Model Retrained Successfully",
-    institution: "Central Clearing Authority",
-    channel: "Forecast Engine",
-    deviation: "MAPE 1.6%",
-    timestamp: "2 hours ago",
-    detail:
-      "Rolling 30-day seasonal weights updated with no anomalies detected during backtesting.",
-    acknowledged: true,
-  },
-]
 
 const SEVERITY_STYLES = {
   High: {
@@ -114,7 +52,12 @@ const SEVERITY_FILTERS = ["All", "High", "Medium", "Low"]
 
 export function AlertsView() {
   const { roleConfig } = useRole()
-  const [alerts, setAlerts] = React.useState(INITIAL_ALERTS)
+  const alerts = useFintechStore((state) => state.alerts)
+  const acknowledgeAlert = useFintechStore((state) => state.acknowledgeAlert)
+  const acknowledgeAllAlerts = useFintechStore(
+    (state) => state.acknowledgeAllAlerts
+  )
+
   const [severityFilter, setSeverityFilter] = React.useState("All")
 
   const openCount = alerts.filter((a) => !a.acknowledged).length
@@ -132,11 +75,7 @@ export function AlertsView() {
 
   const handleAcknowledge = (alert) => {
     if (alert.acknowledged) return
-    setAlerts((prev) =>
-      prev.map((item) =>
-        item.id === alert.id ? { ...item, acknowledged: true } : item
-      )
-    )
+    acknowledgeAlert(alert.id)
     toast.success(`Acknowledged ${alert.id}`, {
       description: alert.title,
     })
@@ -164,7 +103,7 @@ export function AlertsView() {
           size="sm"
           disabled={openCount === 0}
           onClick={() => {
-            setAlerts((prev) => prev.map((a) => ({ ...a, acknowledged: true })))
+            acknowledgeAllAlerts()
             toast.success("All alerts acknowledged")
           }}
         >

@@ -23,6 +23,8 @@ const ROLE_ICONS = {
 
 function SidebarNavLinks({ collapsed = false, onNavigate }) {
   const pathname = usePathname()
+  const { hasRole } = useRole()
+  const visibleItems = NAV_ITEMS.filter((item) => hasRole(item.allowedRoles))
 
   return (
     <nav aria-label="Primary Navigation" className="flex flex-col gap-1 px-3 py-4">
@@ -31,7 +33,7 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
           Workspace
         </p>
       )}
-      {NAV_ITEMS.map((item) => {
+      {visibleItems.map((item) => {
         const Icon = item.icon
         const isActive =
           item.href === "/"
@@ -86,6 +88,9 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
 }
 
 function SidebarNavFallback({ collapsed = false }) {
+  const { hasRole } = useRole()
+  const visibleItems = NAV_ITEMS.filter((item) => hasRole(item.allowedRoles))
+
   return (
     <nav aria-label="Primary Navigation" className="flex flex-col gap-1 px-3 py-4">
       {!collapsed && (
@@ -93,7 +98,7 @@ function SidebarNavFallback({ collapsed = false }) {
           Workspace
         </p>
       )}
-      {NAV_ITEMS.map((item) => {
+      {visibleItems.map((item) => {
         const Icon = item.icon
         return (
           <Link

@@ -13,8 +13,8 @@ export const ROLES = [
       "Network-wide volume forecasting, bank oversight, and global policies.",
     permissions: [
       "View aggregated volume across all member banks",
+      "Review and approve bank-submitted event declarations",
       "Manage system-wide anomaly thresholds & rules",
-      "Configure global calendar & regulatory events",
       "Audit bank admin activity and system settings",
     ],
   },
@@ -115,14 +115,23 @@ export function RoleProvider({ children }) {
     [role]
   )
 
+  const hasRole = React.useCallback(
+    (allowedRoles) => {
+      if (!allowedRoles || allowedRoles.length === 0) return true
+      return allowedRoles.includes(role)
+    },
+    [role]
+  )
+
   const value = React.useMemo(
     () => ({
       role,
       setRole,
       roleConfig,
       roles: ROLES,
+      hasRole,
     }),
-    [role, setRole, roleConfig]
+    [role, setRole, roleConfig, hasRole]
   )
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>

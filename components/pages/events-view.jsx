@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import {
   Plus,
   CalendarDays,
@@ -9,6 +10,7 @@ import {
   Trophy,
   Search,
   TrendingUp,
+  ClipboardCheck,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
@@ -170,7 +172,8 @@ function getImpactVariant(impact) {
 }
 
 export function EventsView() {
-  const { roleConfig } = useRole()
+  const { role, roleConfig } = useRole()
+  const canDeclareEvent = role !== "Central Admin"
   const [events, setEvents] = React.useState(INITIAL_EVENTS)
   const [categoryFilter, setCategoryFilter] = React.useState("All")
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -278,14 +281,16 @@ export function EventsView() {
           </p>
         </div>
 
-        <Button
-          size="sm"
-          className="w-fit gap-1.5"
-          onClick={() => setDialogOpen(true)}
-        >
-          <Plus className="size-4" />
-          Declare New Event
-        </Button>
+        {canDeclareEvent && (
+          <Button
+            size="sm"
+            className="w-fit gap-1.5"
+            onClick={() => setDialogOpen(true)}
+          >
+            <Plus className="size-4" />
+            Declare New Event
+          </Button>
+        )}
       </div>
 
       {/* Main Split Grid: Table on the Left, Summary on the Right */}
@@ -459,25 +464,40 @@ export function EventsView() {
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-xs text-muted-foreground leading-relaxed">
-                Add upcoming holidays, commercial promotions, or major sports
-                finals so the forecasting model accounts for traffic surges.
+                {canDeclareEvent
+                  ? "Add upcoming holidays, commercial promotions, or major sports finals so the forecasting model accounts for traffic surges."
+                  : "As Central Admin, you oversee declared events across all member banks and review submissions in the Approvals queue."}
               </p>
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full gap-1.5"
-                onClick={() => setDialogOpen(true)}
-              >
-                <Plus className="size-4" />
-                Declare New Event
-              </Button>
+              {canDeclareEvent ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full gap-1.5"
+                  onClick={() => setDialogOpen(true)}
+                >
+                  <Plus className="size-4" />
+                  Declare New Event
+                </Button>
+              ) : (
+                <Link href="/approvals" className="block">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full gap-1.5"
+                  >
+                    <ClipboardCheck className="size-4" />
+                    Go to Approvals
+                  </Button>
+                </Link>
+              )}
             </CardContent>
           </Card>
         </div>
       </div>
 
-      {/* Declare New Event Dialog (Modal) */}
-      <Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
+      {/* Declare New Event Dialog (Modal) — hidden for Central Admin */}
+      {canDeclareEvent && (
+        <Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Declare New Event</DialogTitle>
@@ -571,6 +591,7 @@ export function EventsView() {
           </form>
         </DialogContent>
       </Dialog>
+      )}
     </div>
   )
 }

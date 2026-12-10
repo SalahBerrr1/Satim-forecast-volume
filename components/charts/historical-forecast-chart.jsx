@@ -20,6 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Skeleton } from "@/components/ui/skeleton"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
@@ -101,7 +102,12 @@ function CustomTooltip({ active, payload, label }) {
   )
 }
 
-export function HistoricalForecastChart({ data, scopeLabel }) {
+export function HistoricalForecastChart({
+  data = [],
+  scopeLabel,
+  loading = false,
+  error = null,
+}) {
   const chartData = React.useMemo(
     () =>
       data.map((item) => ({
@@ -132,7 +138,7 @@ export function HistoricalForecastChart({ data, scopeLabel }) {
             {scopeLabel && <Badge variant="outline">{scopeLabel}</Badge>}
           </div>
           <CardDescription className="mt-1">
-            Daily clearing transaction volume with 95% confidence interval (
+            Transaction volume with 95% confidence interval (
             <span className="font-mono text-xs">lower_bound</span> –{" "}
             <span className="font-mono text-xs">upper_bound</span>).
           </CardDescription>
@@ -156,107 +162,128 @@ export function HistoricalForecastChart({ data, scopeLabel }) {
       </CardHeader>
 
       <CardContent>
-        <div className="h-[360px] w-full min-w-0">
-          <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart
-              data={chartData}
-              margin={{ top: 12, right: 16, left: 4, bottom: 8 }}
-            >
-              <defs>
-                <linearGradient
-                  id="uncertaintyBandGradient"
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop offset="5%" stopColor="#f97316" stopOpacity={0.28} />
-                  <stop offset="95%" stopColor="#f97316" stopOpacity={0.08} />
-                </linearGradient>
-              </defs>
+        {loading ? (
+          <div className="flex h-[360px] w-full flex-col justify-between gap-4 pt-2">
+            <Skeleton className="h-[310px] w-full rounded-lg" />
+            <div className="flex items-center justify-between gap-4 px-2">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-3 w-16" />
+            </div>
+          </div>
+        ) : error ? (
+          <div className="flex h-[360px] w-full items-center justify-center rounded-lg border border-dashed text-sm text-destructive">
+            {error}
+          </div>
+        ) : chartData.length === 0 ? (
+          <div className="flex h-[360px] w-full items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
+            No forecast data available.
+          </div>
+        ) : (
+          <div className="h-[360px] w-full min-w-0">
+            <ResponsiveContainer width="100%" height="100%">
+              <ComposedChart
+                data={chartData}
+                margin={{ top: 12, right: 16, left: 4, bottom: 8 }}
+              >
+                <defs>
+                  <linearGradient
+                    id="uncertaintyBandGradient"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop offset="5%" stopColor="#f97316" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="#f97316" stopOpacity={0.08} />
+                  </linearGradient>
+                </defs>
 
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-                className="stroke-border"
-              />
-
-              <XAxis
-                dataKey="date"
-                tickLine={false}
-                axisLine={false}
-                tickMargin={10}
-                fontSize={12}
-                className="fill-muted-foreground"
-              />
-
-              <YAxis
-                tickFormatter={formatAxisVolume}
-                tickLine={false}
-                axisLine={false}
-                tickMargin={8}
-                width={48}
-                fontSize={12}
-                className="fill-muted-foreground"
-                domain={["auto", "auto"]}
-              />
-
-              <Tooltip content={<CustomTooltip />} />
-
-              {forecastStartDate && (
-                <ReferenceLine
-                  x={forecastStartDate}
-                  stroke="#94a3b8"
+                <CartesianGrid
                   strokeDasharray="3 3"
-                  label={{
-                    value: "Forecast Start",
-                    position: "insideTopRight",
-                    fill: "#64748b",
-                    fontSize: 11,
-                  }}
+                  vertical={false}
+                  className="stroke-border"
                 />
-              )}
 
-              {/* Shaded uncertainty area between lower_bound and upper_bound */}
-              <Area
-                type="monotone"
-                dataKey="uncertainty_band"
-                name="Uncertainty (Lower–Upper)"
-                stroke="#fdba74"
-                strokeWidth={1}
-                strokeOpacity={0.6}
-                fill="url(#uncertaintyBandGradient)"
-                fillOpacity={1}
-                isAnimationActive={false}
-              />
+                <XAxis
+                  dataKey="date"
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={10}
+                  fontSize={12}
+                  className="fill-muted-foreground"
+                />
 
-              {/* Historical volume as solid blue line */}
-              <Line
-                type="monotone"
-                dataKey="historical"
-                name="Historical Volume"
-                stroke="#2563eb"
-                strokeWidth={2.5}
-                dot={{ r: 3, fill: "#2563eb", strokeWidth: 0 }}
-                activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
-                isAnimationActive={false}
-              />
+                <YAxis
+                  tickFormatter={formatAxisVolume}
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={8}
+                  width={48}
+                  fontSize={12}
+                  className="fill-muted-foreground"
+                  domain={["auto", "auto"]}
+                />
 
-              {/* Forecast volume as dashed orange line */}
-              <Line
-                type="monotone"
-                dataKey="forecast"
-                name="Forecast Volume"
-                stroke="#f97316"
-                strokeWidth={2.5}
-                strokeDasharray="6 4"
-                dot={{ r: 3, fill: "#f97316", strokeWidth: 0 }}
-                activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
-                isAnimationActive={false}
-              />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </div>
+                <Tooltip content={<CustomTooltip />} />
+
+                {forecastStartDate && (
+                  <ReferenceLine
+                    x={forecastStartDate}
+                    stroke="#94a3b8"
+                    strokeDasharray="3 3"
+                    label={{
+                      value: "Forecast Start",
+                      position: "insideTopRight",
+                      fill: "#64748b",
+                      fontSize: 11,
+                    }}
+                  />
+                )}
+
+                {/* Shaded uncertainty area between lower_bound and upper_bound */}
+                <Area
+                  type="monotone"
+                  dataKey="uncertainty_band"
+                  name="Uncertainty (Lower–Upper)"
+                  stroke="#fdba74"
+                  strokeWidth={1}
+                  strokeOpacity={0.6}
+                  fill="url(#uncertaintyBandGradient)"
+                  fillOpacity={1}
+                  isAnimationActive={false}
+                />
+
+                {/* Historical volume as solid blue line */}
+                <Line
+                  type="monotone"
+                  dataKey="historical"
+                  name="Historical Volume"
+                  stroke="#2563eb"
+                  strokeWidth={2.5}
+                  dot={{ r: 3, fill: "#2563eb", strokeWidth: 0 }}
+                  activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
+                  isAnimationActive={false}
+                />
+
+                {/* Forecast volume as dashed orange line */}
+                <Line
+                  type="monotone"
+                  dataKey="forecast"
+                  name="Forecast Volume"
+                  stroke="#f97316"
+                  strokeWidth={2.5}
+                  strokeDasharray="6 4"
+                  dot={{ r: 3, fill: "#f97316", strokeWidth: 0 }}
+                  activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
+                  isAnimationActive={false}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </CardContent>
     </Card>
   )

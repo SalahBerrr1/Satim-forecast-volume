@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { usePathname } from "next/navigation"
 import { Sidebar, SidebarContent } from "@/components/layout/sidebar"
 import { Topbar } from "@/components/layout/topbar"
 import {
@@ -10,9 +11,14 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet"
 
-export function DashboardLayout({ children }) {
+function DashboardShell({ children }) {
+  const pathname = usePathname()
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
+
+  if (pathname === "/login") {
+    return <>{children}</>
+  }
 
   return (
     <div className="flex min-h-screen w-full bg-muted/30 text-foreground">
@@ -50,5 +56,19 @@ export function DashboardLayout({ children }) {
         </main>
       </div>
     </div>
+  )
+}
+
+export function DashboardLayout({ children }) {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="min-h-screen w-full bg-muted/30 text-foreground">
+          {children}
+        </div>
+      }
+    >
+      <DashboardShell>{children}</DashboardShell>
+    </React.Suspense>
   )
 }

@@ -1,10 +1,10 @@
 "use client"
 
+import * as React from "react"
 import Link from "next/link"
 import {
+  Target,
   TrendingUp,
-  Activity,
-  Building2,
   BellRing,
   ArrowUpRight,
   CalendarClock,
@@ -12,6 +12,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react"
 import { useRole } from "@/components/providers/role-provider"
+import { MOCK_FORECAST_DATA } from "@/lib/mock-forecast-data"
+import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
 import {
   Card,
   CardContent,
@@ -22,113 +24,55 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 
-const ROLE_METRICS = {
-  "Central Admin": [
-    {
-      label: "Projected Network Volume",
-      value: "$4.82B",
-      change: "+6.4% vs 7-day avg",
-      icon: TrendingUp,
-    },
-    {
-      label: "Forecast Model Accuracy",
-      value: "98.4%",
-      change: "MAPE 1.6% across 24 banks",
-      icon: Activity,
-    },
-    {
-      label: "Connected Institutions",
-      value: "24",
-      change: "All clearing feeds healthy",
-      icon: Building2,
-    },
-    {
-      label: "Active Volume Alerts",
-      value: "3",
-      change: "1 critical, 2 warnings",
-      icon: BellRing,
-    },
-  ],
-  "Bank Admin": [
-    {
-      label: "Projected Bank Volume",
-      value: "$412.6M",
-      change: "+4.1% vs 7-day avg",
-      icon: TrendingUp,
-    },
-    {
-      label: "Forecast Model Accuracy",
-      value: "97.9%",
-      change: "Atlas Commercial Bank",
-      icon: Activity,
-    },
-    {
-      label: "Active Clearing Channels",
-      value: "6",
-      change: "RTGS, ACH, Instant & Cards",
-      icon: Building2,
-    },
-    {
-      label: "Bank Alerts Requiring Review",
-      value: "2",
-      change: "1 threshold, 1 variance",
-      icon: BellRing,
-    },
-  ],
-  "Bank User": [
-    {
-      label: "Today's Projected Volume",
-      value: "$412.6M",
-      change: "Peak expected at 14:30",
-      icon: TrendingUp,
-    },
-    {
-      label: "Intraday Confidence Band",
-      value: "±1.9%",
-      change: "95% prediction interval",
-      icon: Activity,
-    },
-    {
-      label: "Upcoming Scheduled Events",
-      value: "4",
-      change: "Next: Payroll Cycle Peak",
-      icon: CalendarClock,
-    },
-    {
-      label: "Assigned Alerts",
-      value: "1",
-      change: "Pending acknowledgement",
-      icon: BellRing,
-    },
-  ],
+const numberFormatter = new Intl.NumberFormat("en-US")
+
+const ROLE_KPI_SUMMARY = {
+  "Central Admin": {
+    mape: "1.6%",
+    mapeDelta: "-0.3% vs prior 7d (24 banks)",
+    activeAlerts: 3,
+    alertsDetail: "1 critical, 2 warnings across network",
+  },
+  "Bank Admin": {
+    mape: "2.1%",
+    mapeDelta: "-0.2% vs prior 7d (institution)",
+    activeAlerts: 2,
+    alertsDetail: "1 threshold breach, 1 variance watch",
+  },
+  "Bank User": {
+    mape: "2.1%",
+    mapeDelta: "Rolling 7-day validation score",
+    activeAlerts: 1,
+    alertsDetail: "1 assigned alert pending review",
+  },
 }
 
 const FORECAST_WINDOWS = [
   {
     window: "08:00 – 11:00",
     channel: "RTGS Settlement",
-    projected: "$1.18B",
+    projected: "42,800 tx",
     variance: "+2.3%",
     status: "Normal",
   },
   {
     window: "11:00 – 14:00",
     channel: "Instant Payments",
-    projected: "$1.64B",
+    projected: "68,400 tx",
     variance: "+11.8%",
     status: "Elevated",
   },
   {
     window: "14:00 – 17:00",
     channel: "ACH Batch Clearing",
-    projected: "$1.42B",
+    projected: "51,200 tx",
     variance: "+4.9%",
     status: "Normal",
   },
   {
     window: "17:00 – 20:00",
     channel: "Card Network Settlement",
-    projected: "$580M",
+    projected: "24,000 tx",
     variance: "-1.2%",
     status: "Low Risk",
   },
@@ -136,7 +80,17 @@ const FORECAST_WINDOWS = [
 
 export function DashboardView() {
   const { role, roleConfig } = useRole()
-  const metrics = ROLE_METRICS[role] || ROLE_METRICS["Central Admin"]
+  const kpi = ROLE_KPI_SUMMARY[role] || ROLE_KPI_SUMMARY["Central Admin"]
+
+  const nextPeak = React.useMemo(() => {
+    const forecastPoints = MOCK_FORECAST_DATA.filter(
+      (d) => d.forecast != null && d.historical == null
+    )
+    if (forecastPoints.length === 0) return null
+    return forecastPoints.reduce((max, curr) =>
+      curr.forecast > max.forecast ? curr : max
+    )
+  }, [])
 
   return (
     <div className="flex flex-col gap-6">
@@ -170,32 +124,99 @@ export function DashboardView() {
         </div>
       </div>
 
-      {/* KPI Grid */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {metrics.map((metric) => {
-          const Icon = metric.icon
-          return (
-            <Card key={metric.label}>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardDescription className="text-xs font-medium">
-                  {metric.label}
-                </CardDescription>
-                <div className="flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                  <Icon className="size-4" />
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold tracking-tight">
-                  {metric.value}
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {metric.change}
-                </p>
-              </CardContent>
-            </Card>
-          )
-        })}
+      {/* 3 Required KPI Cards Above the Chart */}
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Forecast Accuracy (MAPE)
+            </CardTitle>
+            <div className="flex size-8 items-center justify-center rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <Target className="size-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold tracking-tight">
+                {kpi.mape}
+              </span>
+              <Badge variant="secondary" className="text-[11px]">
+                On Target
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {kpi.mapeDelta}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Next Expected Peak
+            </CardTitle>
+            <div className="flex size-8 items-center justify-center rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400">
+              <TrendingUp className="size-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold tracking-tight">
+                {nextPeak ? numberFormatter.format(nextPeak.forecast) : "—"}
+              </span>
+              {nextPeak && (
+                <Badge variant="outline" className="text-[11px]">
+                  {nextPeak.date}
+                </Badge>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {nextPeak
+                ? `Upper bound up to ${numberFormatter.format(nextPeak.upper_bound)} tx`
+                : "No forecast peaks scheduled"}
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Active Alerts
+            </CardTitle>
+            <div className="flex size-8 items-center justify-center rounded-md bg-destructive/10 text-destructive">
+              <BellRing className="size-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-bold tracking-tight">
+                  {kpi.activeAlerts}
+                </span>
+                <Badge variant="destructive" className="text-[11px]">
+                  Action Needed
+                </Badge>
+              </div>
+              <Link
+                href="/alerts"
+                className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
+              >
+                Inspect
+                <ArrowUpRight className="size-3.5" />
+              </Link>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {kpi.alertsDetail}
+            </p>
+          </CardContent>
+        </Card>
       </div>
+
+      {/* Historical vs Forecast ComposedChart */}
+      <HistoricalForecastChart
+        data={MOCK_FORECAST_DATA}
+        scopeLabel={roleConfig.scope}
+      />
 
       {/* Secondary Grid */}
       <div className="grid gap-6 lg:grid-cols-3">
@@ -203,7 +224,7 @@ export function DashboardView() {
           <CardHeader>
             <CardTitle>Intraday Forecast Windows</CardTitle>
             <CardDescription>
-              Dummy clearing volume forecast breakdown for today&apos;s settlement windows.
+              Projected transaction volume breakdown across today&apos;s clearing rails.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -214,7 +235,7 @@ export function DashboardView() {
                   className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div>
-                    <p className="font-medium text-sm">{row.channel}</p>
+                    <p className="text-sm font-medium">{row.channel}</p>
                     <p className="text-xs text-muted-foreground">
                       Window: {row.window}
                     </p>

@@ -16,6 +16,7 @@ import {
   Search,
   Monitor,
   Download,
+  RotateCcw,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
@@ -25,6 +26,7 @@ import {
   normalizeAlertsList,
   normalizeEventsList,
 } from "@/lib/api-mappers"
+import { applyEventSimulation } from "@/lib/event-simulation"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
 import { EventImpactDonutChart } from "@/components/charts/event-impact-donut-chart"
 import { BankVolumeBarChart } from "@/components/charts/bank-volume-bar-chart"
@@ -76,6 +78,10 @@ export function DashboardView() {
   const setStoreAlerts = useFintechStore((state) => state.setAlerts)
   const isForecastMode = useFintechStore((state) => state.isForecastMode)
   const setForecastMode = useFintechStore((state) => state.setForecastMode)
+  const sessionEvents = useFintechStore((state) => state.sessionEvents)
+  const clearSessionEvents = useFintechStore(
+    (state) => state.clearSessionEvents
+  )
 
   const [forecastData, setForecastData] = React.useState([])
   const [isForecastLoading, setIsForecastLoading] = React.useState(true)
@@ -338,17 +344,31 @@ export function DashboardView() {
     return [...hist, ...fcst]
   }, [forecastData, selectedHorizon])
 
+  // Live Simulation: apply +40% (1.4x) spike to the next 24h when a High-impact event was added
+  const simulatedHorizonData = React.useMemo(
+    () => applyEventSimulation(horizonScopedData, sessionEvents, 1.4),
+    [horizonScopedData, sessionEvents]
+  )
+
+  const activeSimulatedEvent = React.useMemo(
+    () =>
+      sessionEvents.find(
+        (evt) => String(evt?.impact || "").trim().toLowerCase() === "high"
+      ) || null,
+    [sessionEvents]
+  )
+
   const historicalPoints = React.useMemo(
-    () => horizonScopedData.filter((d) => d.historical != null),
-    [horizonScopedData]
+    () => simulatedHorizonData.filter((d) => d.historical != null),
+    [simulatedHorizonData]
   )
 
   const forecastPoints = React.useMemo(
     () =>
-      horizonScopedData.filter(
+      simulatedHorizonData.filter(
         (d) => d.forecast != null && d.historical == null
       ),
-    [horizonScopedData]
+    [simulatedHorizonData]
   )
 
   const latestHistorical = React.useMemo(() => {
@@ -430,9 +450,9 @@ export function DashboardView() {
   }, [forecastPoints, searchQuery, sortOrder])
 
   const chartDisplayData = React.useMemo(() => {
-    if (isForecastMode) return horizonScopedData
+    if (isForecastMode) return simulatedHorizonData
     return historicalPoints
-  }, [isForecastMode, horizonScopedData, historicalPoints])
+  }, [isForecastMode, simulatedHorizonData, historicalPoints])
 
   const isChartLoading = isForecastLoading || isComputingForecast
 
@@ -743,6 +763,34 @@ export function DashboardView() {
             eventImpact={highestImpactEvent.impact}
             forecastPoints={forecastPoints}
           />
+        </div>
+      )}
+
+      {/* Live Event Simulation Banner */}
+      {isForecastMode && activeSimulatedEvent && (
+        <div className="flex flex-col gap-2 rounded-lg border border-orange-500/40 bg-orange-500/10 px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 text-foreground">
+            <TrendingUp className="size-4 shrink-0 text-orange-600 dark:text-orange-400" />
+            <span>
+              <strong>Live Simulation Active:</strong> Applied{" "}
+              <strong className="font-mono">+40% (1.4x)</strong> spike to next
+              24h forecast for High-impact event{" "}
+              <strong>&ldquo;{activeSimulatedEvent.title}&rdquo;</strong>.
+            </span>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="w-fit gap-1.5"
+            onClick={() => {
+              clearSessionEvents()
+              toast.info("Reverted to baseline ML forecast")
+            }}
+          >
+            <RotateCcw className="size-3" />
+            Reset Simulation
+          </Button>
         </div>
       )}
 

@@ -141,6 +141,9 @@ function getImpactVariant(impact) {
 export function EventsView({ initialView = "calendar" }) {
   const { role, roleConfig } = useRole()
   const eventsRefreshKey = useFintechStore((state) => state.eventsRefreshKey)
+  const removeSessionEvent = useFintechStore(
+    (state) => state.removeSessionEvent
+  )
 
   const [events, setEvents] = React.useState([])
   const [isLoading, setIsLoading] = React.useState(true)
@@ -237,6 +240,7 @@ export function EventsView({ initialView = "calendar" }) {
         description: `Approved by ${roleConfig.label}`,
       })
     } else {
+      removeSessionEvent(event.id)
       toast.info(`Rejected "${event.title}"`, {
         description: `Rejected by ${roleConfig.label}`,
       })

@@ -6,6 +6,23 @@ export const useFintechStore = create((set) => ({
   alerts: [],
   eventsRefreshKey: 0,
   isForecastMode: false,
+  // In-memory session events (resets automatically on page refresh)
+  sessionEvents: [],
+
+  addSessionEvent: (event) =>
+    set((state) => ({
+      sessionEvents: event ? [event, ...state.sessionEvents] : state.sessionEvents,
+    })),
+
+  removeSessionEvent: (eventId) =>
+    set((state) => ({
+      sessionEvents: state.sessionEvents.filter((e) => e.id !== eventId),
+    })),
+
+  clearSessionEvents: () =>
+    set({
+      sessionEvents: [],
+    }),
 
   setForecastMode: (isForecastMode) =>
     set({

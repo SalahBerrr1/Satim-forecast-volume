@@ -307,7 +307,9 @@ export function HistoricalForecastChart({
                     strokeOpacity={0.6}
                     fill="url(#uncertaintyBandGradient)"
                     fillOpacity={1}
-                    isAnimationActive={false}
+                    isAnimationActive={true}
+                    animationDuration={650}
+                    animationEasing="ease-out"
                   />
                 )}
 
@@ -334,7 +336,9 @@ export function HistoricalForecastChart({
                     strokeDasharray="6 4"
                     dot={showDots ? { r: 3, fill: "#f97316", strokeWidth: 0 } : false}
                     activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
-                    isAnimationActive={false}
+                    isAnimationActive={true}
+                    animationDuration={650}
+                    animationEasing="ease-out"
                   />
                 )}
               </ComposedChart>

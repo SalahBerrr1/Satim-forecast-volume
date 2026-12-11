@@ -38,6 +38,8 @@ import {
 export const EVENT_CATEGORIES = ["Holiday", "Commercial", "Sports", "Maintenance"]
 export const EVENT_IMPACT_LEVELS = ["High", "Medium", "Low"]
 
+let fallbackSessionEventCounter = 1
+
 const CATEGORY_DEFAULT_IMPACT = {
   Holiday: "High",
   Commercial: "High",
@@ -190,6 +192,7 @@ export function DeclareEventDialog({
   const triggerEventsRefresh = useFintechStore(
     (state) => state.triggerEventsRefresh
   )
+  const addSessionEvent = useFintechStore((state) => state.addSessionEvent)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
 
   const dialogTitle = isCentralAdmin
@@ -271,6 +274,19 @@ export function DeclareEventDialog({
 
       const createdRaw = Array.isArray(payload) ? payload[0] : payload
       const createdEvent = normalizeEvent(createdRaw)
+
+      // Track newly created event in global state for live forecast simulation
+      addSessionEvent(
+        createdEvent || {
+          id: `session-${fallbackSessionEventCounter++}`,
+          title: values.title.trim(),
+          category: values.category,
+          impact: values.impact,
+          startDate: values.startDate,
+          endDate: resolvedEndDate,
+          status: isCentralAdmin ? "Approved" : "Pending",
+        }
+      )
 
       reset(DEFAULT_FORM_VALUES)
       onOpenChange(false)

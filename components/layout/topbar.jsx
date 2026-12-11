@@ -61,7 +61,7 @@ function CurrentRouteHeading() {
 
 export function Topbar({ onOpenMobileMenu, onToggleCollapse, collapsed }) {
   const router = useRouter()
-  const { role, setRole, roleConfig, roles } = useRole()
+  const { role, setRole, roleConfig, roles, userProfile } = useRole()
   const ActiveRoleIcon = ROLE_ICONS[role] || ShieldCheck
   const [isSigningOut, setIsSigningOut] = React.useState(false)
 
@@ -130,8 +130,16 @@ export function Topbar({ onOpenMobileMenu, onToggleCollapse, collapsed }) {
         </React.Suspense>
       </div>
 
-      {/* Right: Alerts shortcut & Role Switcher */}
+      {/* Right: Bank Name, Alerts shortcut, Role Switcher & User Profile */}
       <div className="flex items-center gap-2 sm:gap-3">
+        <Badge
+          variant="secondary"
+          className="hidden items-center gap-1.5 px-2.5 py-1 text-xs font-medium md:inline-flex"
+        >
+          <Building2 className="size-3.5 text-muted-foreground" />
+          <span className="max-w-[160px] truncate">{roleConfig.institution}</span>
+        </Badge>
+
         <Link
           href="/alerts"
           aria-label="View alerts"
@@ -216,12 +224,19 @@ export function Topbar({ onOpenMobileMenu, onToggleCollapse, collapsed }) {
             <CircleUserRound className="size-5 text-muted-foreground" />
           </DropdownMenuTrigger>
 
-          <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuContent align="end" className="w-60">
             <DropdownMenuGroup>
               <DropdownMenuLabel className="flex flex-col gap-0.5">
-                <span className="text-sm font-medium">{roleConfig.label}</span>
+                <span className="text-sm font-medium">
+                  {userProfile?.fullName || roleConfig.label}
+                </span>
+                {userProfile?.email && (
+                  <span className="truncate text-xs font-normal text-muted-foreground">
+                    {userProfile.email}
+                  </span>
+                )}
                 <span className="text-xs font-normal text-muted-foreground">
-                  {roleConfig.institution}
+                  {roleConfig.label} · {roleConfig.institution}
                 </span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />

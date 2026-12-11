@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createClient } from "@/lib/supabase/client"
 
 export const ROLES = [
   {
@@ -91,6 +92,17 @@ function getServerRoleSnapshot() {
   return DEFAULT_ROLE
 }
 
+function normalizeProfileRole(rawRole) {
+  if (!rawRole || typeof rawRole !== "string") return null
+  const normalized = rawRole.trim().toLowerCase().replace(/[_-]+/g, " ")
+  if (normalized.includes("central")) return "Central Admin"
+  if (normalized.includes("admin")) return "Bank Admin"
+  if (normalized.includes("user") || normalized.includes("analyst")) {
+    return "Bank User"
+  }
+  return null
+}
+
 const RoleContext = React.createContext(null)
 
 export function RoleProvider({ children }) {
@@ -99,6 +111,8 @@ export function RoleProvider({ children }) {
     getClientRoleSnapshot,
     getServerRoleSnapshot
   )
+
+  const [userProfile, setUserProfile] = React.useState(null)
 
   const setRole = React.useCallback((nextRole) => {
     if (!ROLES.some((r) => r.id === nextRole)) return
@@ -113,10 +127,121 @@ export function RoleProvider({ children }) {
     }
   }, [])
 
-  const roleConfig = React.useMemo(
-    () => ROLES.find((r) => r.id === role) || ROLES[0],
-    [role]
-  )
+  // Fetch the logged-in Supabase user's profile on page load & auth changes
+  React.useEffect(() => {
+    let isMounted = true
+    const supabase = createClient()
+
+    async function syncAuthProfile() {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser()
+
+        if (!isMounted) return
+
+        if (!user) {
+          setUserProfile(null)
+          return
+        }
+
+        let profileRow = null
+        const byId = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("id", user.id)
+          .maybeSingle()
+
+        if (!byId.error && byId.data) {
+          profileRow = byId.data
+        } else if (user.email) {
+          const byEmail = await supabase
+            .from("profiles")
+            .select("*")
+            .eq("email", user.email)
+            .maybeSingle()
+          if (!byEmail.error && byEmail.data) {
+            profileRow = byEmail.data
+          }
+        }
+
+        if (!isMounted) return
+
+        let bankName =
+          profileRow?.bank_name ||
+          profileRow?.institution ||
+          profileRow?.banks?.name ||
+          null
+
+        const bankId = profileRow?.bank_id ?? null
+
+        if (!bankName && bankId) {
+          const bankRes = await supabase
+            .from("banks")
+            .select("name")
+            .eq("id", bankId)
+            .maybeSingle()
+          if (!bankRes.error && bankRes.data?.name) {
+            bankName = bankRes.data.name
+          }
+        }
+
+        if (!isMounted) return
+
+        const resolvedRole = normalizeProfileRole(profileRow?.role)
+        const nextProfile = {
+          id: user.id,
+          email: profileRow?.email || user.email || "",
+          fullName:
+            profileRow?.full_name ||
+            profileRow?.name ||
+            user.user_metadata?.full_name ||
+            user.email?.split("@")[0] ||
+            "User",
+          role: resolvedRole,
+          bankId,
+          bankName,
+        }
+
+        setUserProfile(nextProfile)
+
+        if (resolvedRole) {
+          setRole(resolvedRole)
+        }
+      } catch {
+        // Keep current role fallback if profile fetch fails
+      }
+    }
+
+    syncAuthProfile()
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!session?.user) {
+        setUserProfile(null)
+        return
+      }
+      syncAuthProfile()
+    })
+
+    return () => {
+      isMounted = false
+      subscription?.unsubscribe()
+    }
+  }, [setRole])
+
+  const roleConfig = React.useMemo(() => {
+    const base = ROLES.find((r) => r.id === role) || ROLES[0]
+    if (!userProfile || (userProfile.role && userProfile.role !== role)) {
+      return base
+    }
+    return {
+      ...base,
+      bankId: userProfile.bankId ?? base.bankId,
+      institution: userProfile.bankName || base.institution,
+    }
+  }, [role, userProfile])
 
   const hasRole = React.useCallback(
     (allowedRoles) => {
@@ -133,8 +258,9 @@ export function RoleProvider({ children }) {
       roleConfig,
       roles: ROLES,
       hasRole,
+      userProfile,
     }),
-    [role, setRole, roleConfig, hasRole]
+    [role, setRole, roleConfig, hasRole, userProfile]
   )
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>

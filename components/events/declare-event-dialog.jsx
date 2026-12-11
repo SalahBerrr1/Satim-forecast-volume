@@ -78,12 +78,15 @@ const DEFAULT_FORM_VALUES = {
 function toIsoDateOnly(value) {
   if (!value) return ""
   const str = String(value).trim()
+  if (!str) return ""
+  const parsed = new Date(str)
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString().split("T")[0]
+  }
   if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
     return str.slice(0, 10)
   }
-  const parsed = new Date(str)
-  if (Number.isNaN(parsed.getTime())) return ""
-  return parsed.toISOString().slice(0, 10)
+  return ""
 }
 
 function isoToLocalDate(isoStr) {
@@ -325,6 +328,7 @@ export function DeclareEventDialog({
                         <Calendar
                           mode="single"
                           selected={selectedDate}
+                          defaultMonth={selectedDate}
                           onSelect={(date) => {
                             if (!date) return
                             const nextIso = localDateToIso(date)
@@ -385,6 +389,7 @@ export function DeclareEventDialog({
                         <Calendar
                           mode="single"
                           selected={selectedDate}
+                          defaultMonth={selectedDate || minDate}
                           disabled={minDate ? { before: minDate } : undefined}
                           onSelect={(date) => {
                             if (!date) return

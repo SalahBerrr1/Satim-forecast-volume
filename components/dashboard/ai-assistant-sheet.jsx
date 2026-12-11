@@ -29,6 +29,24 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+
+const VOICE_LANGUAGES = [
+  { code: "en-US", label: "English", display: "English (en-US)" },
+  { code: "ar-SA", label: "Arabic", display: "Arabic (ar-SA)" },
+  { code: "ar-DZ", label: "Darija", display: "Darija (ar-DZ)" },
+]
+
+const VOICE_LANGUAGE_ITEMS = VOICE_LANGUAGES.reduce((acc, item) => {
+  acc[item.code] = item.label
+  return acc
+}, {})
 
 const SAMPLE_PROMPTS = [
   "I have a promo next Friday",
@@ -60,6 +78,7 @@ export function AiAssistantSheet() {
   const [messages, setMessages] = React.useState(INITIAL_MESSAGES)
   const [isThinking, setIsThinking] = React.useState(false)
   const [isListening, setIsListening] = React.useState(false)
+  const [voiceLang, setVoiceLang] = React.useState("en-US")
   const [copiedId, setCopiedId] = React.useState(null)
   const [declareModalOpen, setDeclareModalOpen] = React.useState(false)
   const [draftEventValues, setDraftEventValues] = React.useState(null)
@@ -166,9 +185,13 @@ export function AiAssistantSheet() {
     }
   }, [])
 
+  const activeVoiceLang =
+    VOICE_LANGUAGES.find((lang) => lang.code === voiceLang) ||
+    VOICE_LANGUAGES[0]
+
   const handleToggleVoiceInput = () => {
     if (!isSpeechSupported) {
-      toast.error("Voice input not supported in this browser")
+      toast.error("Voice input not supported")
       return
     }
 
@@ -187,7 +210,7 @@ export function AiAssistantSheet() {
 
     try {
       const recognition = new SpeechRecognition()
-      recognition.lang = "en-US"
+      recognition.lang = voiceLang
       recognition.interimResults = true
       recognition.continuous = false
 
@@ -417,7 +440,7 @@ export function AiAssistantSheet() {
             <div className="flex items-center justify-between border-t border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-700 dark:text-red-300">
               <span className="inline-flex items-center gap-2 font-medium">
                 <span className="size-2 animate-ping rounded-full bg-red-500" />
-                Listening... Speak your event details
+                Listening in {activeVoiceLang.label}...
               </span>
               <button
                 type="button"
@@ -432,49 +455,91 @@ export function AiAssistantSheet() {
           {/* Chat Input Composer */}
           <form
             onSubmit={handleSubmit}
-            className="flex items-center gap-2 border-t bg-background p-4"
+            className="flex items-center gap-1.5 border-t bg-background p-3.5"
           >
             <Input
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={
                 isListening
-                  ? "Listening..."
+                  ? `Listening in ${activeVoiceLang.label}...`
                   : "e.g., I have a promo next Friday"
               }
               aria-label="Message AI Assistant"
               className="h-9 flex-1"
               disabled={isThinking}
             />
-            <Button
-              type="button"
-              size="icon-lg"
-              variant="outline"
-              disabled={isThinking || !isSpeechSupported}
-              onClick={handleToggleVoiceInput}
-              title={
-                !isSpeechSupported
-                  ? "Voice input not supported in this browser"
-                  : isListening
-                    ? "Stop recording"
-                    : "Speak event details"
-              }
-              aria-label={
-                isListening ? "Stop voice recording" : "Start voice input"
-              }
-              className={cn(
-                "shrink-0 transition-colors",
-                isListening
-                  ? "animate-pulse border-red-500 bg-red-500/15 text-red-600 hover:bg-red-500/20 hover:text-red-700 dark:text-red-400"
-                  : "hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
-              )}
-            >
-              {isListening ? (
-                <Square className="size-3.5 fill-current" />
-              ) : (
-                <Mic className="size-4" />
-              )}
-            </Button>
+            {isSpeechSupported ? (
+              <>
+                <Select
+                  items={VOICE_LANGUAGE_ITEMS}
+                  value={voiceLang}
+                  onValueChange={(nextLang) => {
+                    if (nextLang) setVoiceLang(nextLang)
+                  }}
+                  disabled={isThinking || isListening}
+                >
+                  <SelectTrigger
+                    size="sm"
+                    className="h-9 w-[96px] shrink-0 px-2.5 text-xs"
+                    aria-label="Voice recognition language"
+                    title={`Voice language: ${activeVoiceLang.display}`}
+                  >
+                    <SelectValue placeholder="Language">
+                      {activeVoiceLang.label}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent
+                    align="end"
+                    side="top"
+                    alignItemWithTrigger={false}
+                    className="z-[60] min-w-[160px]"
+                  >
+                    {VOICE_LANGUAGES.map((lang) => (
+                      <SelectItem key={lang.code} value={lang.code}>
+                        {lang.display}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  size="icon-lg"
+                  variant="outline"
+                  disabled={isThinking}
+                  onClick={handleToggleVoiceInput}
+                  title={
+                    isListening
+                      ? `Stop recording (${activeVoiceLang.label})`
+                      : `Speak in ${activeVoiceLang.label}`
+                  }
+                  aria-label={
+                    isListening
+                      ? "Stop voice recording"
+                      : `Start voice input in ${activeVoiceLang.label}`
+                  }
+                  className={cn(
+                    "shrink-0 transition-colors",
+                    isListening
+                      ? "animate-pulse border-red-500 bg-red-500/15 text-red-600 hover:bg-red-500/20 hover:text-red-700 dark:text-red-400"
+                      : "hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                  )}
+                >
+                  {isListening ? (
+                    <Square className="size-3.5 fill-current" />
+                  ) : (
+                    <Mic className="size-4" />
+                  )}
+                </Button>
+              </>
+            ) : (
+              <span
+                title="Voice input not supported"
+                className="shrink-0 cursor-not-allowed rounded-md border border-dashed px-2 py-1 text-[11px] text-muted-foreground"
+              >
+                No Mic
+              </span>
+            )}
             <Button
               type="submit"
               size="icon-lg"

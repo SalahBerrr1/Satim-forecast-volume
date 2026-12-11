@@ -12,7 +12,6 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
-import { useRole } from "@/components/providers/role-provider"
 import {
   Card,
   CardContent,
@@ -52,7 +51,6 @@ const DEMO_LOGIN_ROLES = [
 
 export default function LoginPage() {
   const router = useRouter()
-  const { setRole } = useRole()
   const [email, setEmail] = React.useState("")
   const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState(null)
@@ -81,10 +79,6 @@ export default function LoginPage() {
           description: signInError.message,
         })
         return
-      }
-
-      if (targetRole) {
-        setRole(targetRole)
       }
 
       toast.success(

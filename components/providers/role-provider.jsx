@@ -6,11 +6,12 @@ import { createClient } from "@/lib/supabase/client"
 export const ROLES = [
   {
     id: "Central Admin",
+    key: "central_admin",
     label: "Central Admin",
     shortLabel: "Central",
     scope: "Global Network",
     bankId: null,
-    institution: "Central Clearing Authority",
+    institution: "SATIM Central",
     description:
       "Network-wide volume forecasting, bank oversight, and global policies.",
     permissions: [
@@ -22,11 +23,12 @@ export const ROLES = [
   },
   {
     id: "Bank Admin",
+    key: "bank_admin",
     label: "Bank Admin",
     shortLabel: "Bank Admin",
     scope: "Institution",
     bankId: "11111111-1111-1111-1111-111111111111",
-    institution: "Atlas Commercial Bank",
+    institution: "BNA Bank",
     description:
       "Institution-level forecasting, alert routing, and team management.",
     permissions: [
@@ -38,11 +40,12 @@ export const ROLES = [
   },
   {
     id: "Bank User",
+    key: "bank_user",
     label: "Bank User",
     shortLabel: "Analyst",
     scope: "Operations",
     bankId: "11111111-1111-1111-1111-111111111111",
-    institution: "Atlas Commercial Bank",
+    institution: "BNA Bank",
     description:
       "Monitor daily volume forecasts, upcoming events, and operational alerts.",
     permissions: [
@@ -54,43 +57,7 @@ export const ROLES = [
   },
 ]
 
-const STORAGE_KEY = "sitam-active-role"
-const ROLE_EVENT = "sitam-role-change"
-const DEFAULT_ROLE = ROLES[0].id
-
-let memoryRole = DEFAULT_ROLE
-
-function subscribeRole(callback) {
-  if (typeof window === "undefined") return () => {}
-  const onStorage = (event) => {
-    if (event.key === null || event.key === STORAGE_KEY) {
-      callback()
-    }
-  }
-  window.addEventListener("storage", onStorage)
-  window.addEventListener(ROLE_EVENT, callback)
-  return () => {
-    window.removeEventListener("storage", onStorage)
-    window.removeEventListener(ROLE_EVENT, callback)
-  }
-}
-
-function getClientRoleSnapshot() {
-  try {
-    const saved = window.localStorage.getItem(STORAGE_KEY)
-    if (saved && ROLES.some((r) => r.id === saved)) {
-      memoryRole = saved
-      return saved
-    }
-  } catch {
-    // Fallback to in-memory role when storage is unavailable
-  }
-  return memoryRole
-}
-
-function getServerRoleSnapshot() {
-  return DEFAULT_ROLE
-}
+const DEFAULT_ROLE_ID = "Bank User"
 
 function normalizeProfileRole(rawRole) {
   if (!rawRole || typeof rawRole !== "string") return null
@@ -106,28 +73,11 @@ function normalizeProfileRole(rawRole) {
 const RoleContext = React.createContext(null)
 
 export function RoleProvider({ children }) {
-  const role = React.useSyncExternalStore(
-    subscribeRole,
-    getClientRoleSnapshot,
-    getServerRoleSnapshot
-  )
-
+  const [role, setRoleState] = React.useState(DEFAULT_ROLE_ID)
   const [userProfile, setUserProfile] = React.useState(null)
+  const [isLoadingRole, setIsLoadingRole] = React.useState(true)
 
-  const setRole = React.useCallback((nextRole) => {
-    if (!ROLES.some((r) => r.id === nextRole)) return
-    memoryRole = nextRole
-    try {
-      window.localStorage.setItem(STORAGE_KEY, nextRole)
-    } catch {
-      // Ignore storage access errors in restricted environments
-    }
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event(ROLE_EVENT))
-    }
-  }, [])
-
-  // Fetch the logged-in Supabase user's profile on page load & auth changes
+  // Strictly derive role and bank from the authenticated Supabase session + profiles table
   React.useEffect(() => {
     let isMounted = true
     const supabase = createClient()
@@ -142,6 +92,7 @@ export function RoleProvider({ children }) {
 
         if (!user) {
           setUserProfile(null)
+          setRoleState(DEFAULT_ROLE_ID)
           return
         }
 
@@ -188,7 +139,9 @@ export function RoleProvider({ children }) {
 
         if (!isMounted) return
 
-        const resolvedRole = normalizeProfileRole(profileRow?.role)
+        const resolvedRole =
+          normalizeProfileRole(profileRow?.role) || DEFAULT_ROLE_ID
+
         const nextProfile = {
           id: user.id,
           email: profileRow?.email || user.email || "",
@@ -204,12 +157,15 @@ export function RoleProvider({ children }) {
         }
 
         setUserProfile(nextProfile)
-
-        if (resolvedRole) {
-          setRole(resolvedRole)
-        }
+        setRoleState(resolvedRole)
       } catch {
-        // Keep current role fallback if profile fetch fails
+        if (isMounted) {
+          setRoleState(DEFAULT_ROLE_ID)
+        }
+      } finally {
+        if (isMounted) {
+          setIsLoadingRole(false)
+        }
       }
     }
 
@@ -220,6 +176,8 @@ export function RoleProvider({ children }) {
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!session?.user) {
         setUserProfile(null)
+        setRoleState(DEFAULT_ROLE_ID)
+        setIsLoadingRole(false)
         return
       }
       syncAuthProfile()
@@ -229,11 +187,11 @@ export function RoleProvider({ children }) {
       isMounted = false
       subscription?.unsubscribe()
     }
-  }, [setRole])
+  }, [])
 
   const roleConfig = React.useMemo(() => {
-    const base = ROLES.find((r) => r.id === role) || ROLES[0]
-    if (!userProfile || (userProfile.role && userProfile.role !== role)) {
+    const base = ROLES.find((r) => r.id === role) || ROLES[2]
+    if (!userProfile) {
       return base
     }
     return {
@@ -243,24 +201,30 @@ export function RoleProvider({ children }) {
     }
   }, [role, userProfile])
 
+  const roleKey = roleConfig.key
+
   const hasRole = React.useCallback(
     (allowedRoles) => {
       if (!allowedRoles || allowedRoles.length === 0) return true
-      return allowedRoles.includes(role)
+      return allowedRoles.some((allowed) => {
+        if (allowed === role || allowed === roleKey) return true
+        return normalizeProfileRole(allowed) === role
+      })
     },
-    [role]
+    [role, roleKey]
   )
 
   const value = React.useMemo(
     () => ({
       role,
-      setRole,
+      roleKey,
       roleConfig,
       roles: ROLES,
       hasRole,
       userProfile,
+      isLoadingRole,
     }),
-    [role, setRole, roleConfig, hasRole, userProfile]
+    [role, roleKey, roleConfig, hasRole, userProfile, isLoadingRole]
   )
 
   return <RoleContext.Provider value={value}>{children}</RoleContext.Provider>

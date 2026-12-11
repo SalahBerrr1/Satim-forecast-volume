@@ -77,8 +77,9 @@ export function AiAssistantSheet() {
   const [input, setInput] = React.useState("")
   const [messages, setMessages] = React.useState(INITIAL_MESSAGES)
   const [isThinking, setIsThinking] = React.useState(false)
-  const [isListening, setIsListening] = React.useState(false)
+  const [isRecording, setIsRecording] = React.useState(false)
   const [voiceLang, setVoiceLang] = React.useState("en-US")
+  const [activeRecognitionLang, setActiveRecognitionLang] = React.useState(null)
   const [copiedId, setCopiedId] = React.useState(null)
   const [declareModalOpen, setDeclareModalOpen] = React.useState(false)
   const [draftEventValues, setDraftEventValues] = React.useState(null)
@@ -92,7 +93,10 @@ export function AiAssistantSheet() {
   const scrollEndRef = React.useRef(null)
   const nextIdRef = React.useRef(1)
   const recognitionRef = React.useRef(null)
-  const transcriptRef = React.useRef("")
+  const isRecordingRef = React.useRef(false)
+  const finalTranscriptRef = React.useRef("")
+  const sessionFinalRef = React.useRef("")
+  const latestCombinedRef = React.useRef("")
   const sendMessageRef = React.useRef(null)
 
   React.useEffect(() => {
@@ -174,6 +178,7 @@ export function AiAssistantSheet() {
 
   React.useEffect(() => {
     return () => {
+      isRecordingRef.current = false
       if (recognitionRef.current) {
         try {
           recognitionRef.current.abort()
@@ -189,55 +194,90 @@ export function AiAssistantSheet() {
     VOICE_LANGUAGES.find((lang) => lang.code === voiceLang) ||
     VOICE_LANGUAGES[0]
 
-  const handleToggleVoiceInput = () => {
-    if (!isSpeechSupported) {
-      toast.error("Voice input not supported")
-      return
-    }
-
-    if (isListening) {
-      try {
-        recognitionRef.current?.stop()
-      } catch {
-        setIsListening(false)
-      }
-      return
-    }
-
+  function startContinuousRecognition(langToUse) {
     const SpeechRecognition =
       window.SpeechRecognition || window.webkitSpeechRecognition
     if (!SpeechRecognition) return
 
+    let lowConfidenceOnDarija = false
+
     try {
       const recognition = new SpeechRecognition()
-      recognition.lang = voiceLang
+      recognition.lang = langToUse
+      recognition.continuous = true
       recognition.interimResults = true
-      recognition.continuous = false
 
-      transcriptRef.current = ""
       recognitionRef.current = recognition
+      setActiveRecognitionLang(langToUse)
 
       recognition.onstart = () => {
-        setIsListening(true)
+        setIsRecording(true)
       }
 
       recognition.onresult = (event) => {
-        let combined = ""
+        let currentSessionFinal = ""
+        let currentInterim = ""
+        let confidenceSum = 0
+        let confidenceCount = 0
+
         for (let i = 0; i < event.results.length; i++) {
-          combined += event.results[i][0]?.transcript || ""
+          const result = event.results[i]
+          const alt = result[0]
+          const chunk = alt?.transcript || ""
+          if (result.isFinal) {
+            currentSessionFinal += chunk
+            if (typeof alt?.confidence === "number" && alt.confidence > 0) {
+              confidenceSum += alt.confidence
+              confidenceCount += 1
+            }
+          } else {
+            currentInterim += chunk
+          }
         }
-        transcriptRef.current = combined.trim()
-        setInput(combined.trim())
+
+        if (
+          langToUse === "ar-DZ" &&
+          confidenceCount > 0 &&
+          confidenceSum / confidenceCount < 0.6
+        ) {
+          lowConfidenceOnDarija = true
+        }
+
+        sessionFinalRef.current = currentSessionFinal.trim()
+
+        const combined = [
+          finalTranscriptRef.current,
+          sessionFinalRef.current,
+          currentInterim.trim(),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .trim()
+
+        latestCombinedRef.current = combined
+        // Show live accumulated + interim text in input without auto-submitting
+        setInput(combined)
       }
 
       recognition.onerror = (event) => {
-        setIsListening(false)
-        recognitionRef.current = null
         if (event.error === "not-allowed") {
+          isRecordingRef.current = false
+          setIsRecording(false)
+          setActiveRecognitionLang(null)
+          recognitionRef.current = null
           toast.error("Microphone permission denied", {
-            description: "Allow microphone access in your browser to use voice input.",
+            description:
+              "Allow microphone access in your browser to use voice input.",
           })
-        } else if (event.error !== "aborted" && event.error !== "no-speech") {
+          return
+        }
+
+        // Ignore transient no-speech / network hiccups while recording; onend will reconnect
+        if (
+          event.error !== "no-speech" &&
+          event.error !== "aborted" &&
+          !isRecordingRef.current
+        ) {
           toast.error("Voice recognition error", {
             description: `Could not capture speech (${event.error}).`,
           })
@@ -245,21 +285,91 @@ export function AiAssistantSheet() {
       }
 
       recognition.onend = () => {
-        setIsListening(false)
+        // Commit this session's finalized text into the accumulated buffer
+        if (sessionFinalRef.current) {
+          finalTranscriptRef.current = [
+            finalTranscriptRef.current,
+            sessionFinalRef.current,
+          ]
+            .filter(Boolean)
+            .join(" ")
+            .trim()
+          sessionFinalRef.current = ""
+        }
+
+        // Bypass browser silence timeout: keep listening while user hasn't clicked Stop
+        if (isRecordingRef.current) {
+          const nextLang =
+            langToUse === "ar-DZ" && lowConfidenceOnDarija
+              ? "fr-FR"
+              : langToUse
+          if (nextLang !== langToUse) {
+            recognitionRef.current = null
+            startContinuousRecognition(nextLang)
+            return
+          }
+          try {
+            recognition.start()
+          } catch {
+            recognitionRef.current = null
+            startContinuousRecognition(langToUse)
+          }
+          return
+        }
+
+        // User manually clicked Stop: finalize and submit accumulated transcript
         recognitionRef.current = null
-        const finalTranscript = transcriptRef.current.trim()
-        transcriptRef.current = ""
-        if (finalTranscript) {
-          setInput(finalTranscript)
-          sendMessageRef.current?.(finalTranscript)
+        setIsRecording(false)
+        setActiveRecognitionLang(null)
+
+        const fullTranscript = (
+          finalTranscriptRef.current || latestCombinedRef.current
+        ).trim()
+
+        finalTranscriptRef.current = ""
+        sessionFinalRef.current = ""
+        latestCombinedRef.current = ""
+
+        if (fullTranscript) {
+          setInput(fullTranscript)
+          sendMessageRef.current?.(fullTranscript)
         }
       }
 
       recognition.start()
     } catch {
-      setIsListening(false)
+      isRecordingRef.current = false
+      setIsRecording(false)
+      setActiveRecognitionLang(null)
       toast.error("Unable to start voice input")
     }
+  }
+
+  const handleToggleVoiceInput = () => {
+    if (!isSpeechSupported) {
+      toast.error("Voice input not supported")
+      return
+    }
+
+    if (isRecording) {
+      // User manually clicked Stop -> allow onend to submit accumulated transcript
+      isRecordingRef.current = false
+      setIsRecording(false)
+      try {
+        recognitionRef.current?.stop()
+      } catch {
+        setActiveRecognitionLang(null)
+      }
+      return
+    }
+
+    // Start a fresh continuous recording session
+    isRecordingRef.current = true
+    finalTranscriptRef.current = input.trim()
+    sessionFinalRef.current = ""
+    latestCombinedRef.current = input.trim()
+    setIsRecording(true)
+    startContinuousRecognition(voiceLang)
   }
 
   const handleCopyJson = async (id, payload) => {
@@ -436,18 +546,20 @@ export function AiAssistantSheet() {
           </div>
 
           {/* Live Listening Indicator */}
-          {isListening && (
+          {isRecording && (
             <div className="flex items-center justify-between border-t border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-700 dark:text-red-300">
               <span className="inline-flex items-center gap-2 font-medium">
                 <span className="size-2 animate-ping rounded-full bg-red-500" />
-                Listening in {activeVoiceLang.label}...
+                {activeRecognitionLang === "fr-FR" && voiceLang === "ar-DZ"
+                  ? "Listening in Darija (fr-FR fallback) — click Stop to send"
+                  : `Listening in ${activeVoiceLang.label}... Click Stop to send`}
               </span>
               <button
                 type="button"
                 onClick={handleToggleVoiceInput}
                 className="font-semibold underline hover:opacity-80"
               >
-                Stop
+                Stop &amp; Send
               </button>
             </div>
           )}
@@ -461,7 +573,7 @@ export function AiAssistantSheet() {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={
-                isListening
+                isRecording
                   ? `Listening in ${activeVoiceLang.label}...`
                   : "e.g., I have a promo next Friday"
               }
@@ -477,7 +589,7 @@ export function AiAssistantSheet() {
                   onValueChange={(nextLang) => {
                     if (nextLang) setVoiceLang(nextLang)
                   }}
-                  disabled={isThinking || isListening}
+                  disabled={isThinking || isRecording}
                 >
                   <SelectTrigger
                     size="sm"
@@ -509,23 +621,23 @@ export function AiAssistantSheet() {
                   disabled={isThinking}
                   onClick={handleToggleVoiceInput}
                   title={
-                    isListening
-                      ? `Stop recording (${activeVoiceLang.label})`
+                    isRecording
+                      ? `Stop recording & send (${activeVoiceLang.label})`
                       : `Speak in ${activeVoiceLang.label}`
                   }
                   aria-label={
-                    isListening
-                      ? "Stop voice recording"
+                    isRecording
+                      ? "Stop voice recording and send"
                       : `Start voice input in ${activeVoiceLang.label}`
                   }
                   className={cn(
                     "shrink-0 transition-colors",
-                    isListening
+                    isRecording
                       ? "animate-pulse border-red-500 bg-red-500/15 text-red-600 hover:bg-red-500/20 hover:text-red-700 dark:text-red-400"
                       : "hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
                   )}
                 >
-                  {isListening ? (
+                  {isRecording ? (
                     <Square className="size-3.5 fill-current" />
                   ) : (
                     <Mic className="size-4" />
@@ -543,7 +655,7 @@ export function AiAssistantSheet() {
             <Button
               type="submit"
               size="icon-lg"
-              disabled={!input.trim() || isThinking || isListening}
+              disabled={!input.trim() || isThinking || isRecording}
               aria-label="Send message"
             >
               {isThinking ? (

@@ -4,10 +4,12 @@ import * as React from "react"
 import { useForm, Controller, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
-import { Loader2 } from "lucide-react"
+import { Loader2, CalendarIcon } from "lucide-react"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 import { normalizeEvent } from "@/lib/api-mappers"
 import { useFintechStore } from "@/store/use-fintech-store"
+import { useRole } from "@/components/providers/role-provider"
 import {
   Dialog,
   DialogContent,
@@ -26,6 +28,12 @@ import {
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Calendar } from "@/components/ui/calendar"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 
 export const EVENT_CATEGORIES = ["Holiday", "Commercial", "Sports", "Maintenance"]
 export const EVENT_IMPACT_LEVELS = ["High", "Medium", "Low"]
@@ -78,6 +86,32 @@ function toIsoDateOnly(value) {
   return parsed.toISOString().slice(0, 10)
 }
 
+function isoToLocalDate(isoStr) {
+  if (!isoStr) return undefined
+  const parts = String(isoStr).slice(0, 10).split("-").map(Number)
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return undefined
+  return new Date(parts[0], parts[1] - 1, parts[2])
+}
+
+function localDateToIso(date) {
+  if (!date) return ""
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, "0")
+  const day = String(date.getDate()).padStart(2, "0")
+  return `${year}-${month}-${day}`
+}
+
+const displayDateFmt = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+  year: "numeric",
+})
+
+function formatDisplayDate(isoStr) {
+  const date = isoToLocalDate(isoStr)
+  return date ? displayDateFmt.format(date) : null
+}
+
 function normalizeCategory(value) {
   if (!value || typeof value !== "string") return "Commercial"
   const match = EVENT_CATEGORIES.find(
@@ -114,12 +148,23 @@ export function DeclareEventDialog({
   onOpenChange,
   initialValues = null,
   onEventCreated,
-  description = "Submit a new calendar event to the backend for forecast integration.",
+  description,
 }) {
+  const { role, roleConfig } = useRole()
+  const isCentralAdmin = role === "Central Admin"
   const triggerEventsRefresh = useFintechStore(
     (state) => state.triggerEventsRefresh
   )
   const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const dialogTitle = isCentralAdmin
+    ? "Add Global Event"
+    : "Declare Local Event"
+  const resolvedDescription =
+    description ||
+    (isCentralAdmin
+      ? "Publish a global event visible on all member banks' calendars (auto-approved)."
+      : "Submit a local bank event for approval and forecast integration.")
 
   const {
     register,
@@ -149,7 +194,8 @@ export function DeclareEventDialog({
   }, [open, initialValues, reset])
 
   const watchedStartDate = useWatch({ control, name: "startDate" })
-  const startDateRegister = register("startDate")
+  const [startPickerOpen, setStartPickerOpen] = React.useState(false)
+  const [endPickerOpen, setEndPickerOpen] = React.useState(false)
 
   const handleOpenChange = (nextOpen) => {
     onOpenChange(nextOpen)
@@ -163,16 +209,22 @@ export function DeclareEventDialog({
     setIsSubmitting(true)
 
     try {
+      const requestBody = {
+        title: values.title.trim(),
+        start_time: values.startDate,
+        end_time: resolvedEndDate,
+        category: values.category,
+        impact: values.impact,
+        bank_id: isCentralAdmin
+          ? null
+          : roleConfig.bankId || "11111111-1111-1111-1111-111111111111",
+        status: isCentralAdmin ? "approved" : "pending",
+      }
+
       const res = await fetch("/api/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: values.title.trim(),
-          start_time: values.startDate,
-          end_time: resolvedEndDate,
-          category: values.category,
-          impact: values.impact,
-        }),
+        body: JSON.stringify(requestBody),
       })
 
       const payload = await res.json().catch(() => ({}))
@@ -188,9 +240,16 @@ export function DeclareEventDialog({
       reset(DEFAULT_FORM_VALUES)
       onOpenChange(false)
 
-      toast.success("Event Declared Successfully", {
-        description: `"${values.title.trim()}" has been added to the events list.`,
-      })
+      toast.success(
+        isCentralAdmin
+          ? "Global Event Published"
+          : "Event Declared Successfully",
+        {
+          description: isCentralAdmin
+            ? `"${values.title.trim()}" is approved and visible across all banks.`
+            : `"${values.title.trim()}" has been submitted for approval.`,
+        }
+      )
 
       triggerEventsRefresh()
       onEventCreated?.(createdEvent, values)
@@ -207,8 +266,8 @@ export function DeclareEventDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Declare New Event</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle>{dialogTitle}</DialogTitle>
+          <DialogDescription>{resolvedDescription}</DialogDescription>
         </DialogHeader>
 
         <form
@@ -234,18 +293,54 @@ export function DeclareEventDialog({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="declare-event-start-date">Start Date</Label>
-              <Input
-                id="declare-event-start-date"
-                type="date"
-                aria-invalid={!!errors.startDate}
-                {...startDateRegister}
-                onChange={(e) => {
-                  startDateRegister.onChange(e)
-                  const nextStart = e.target.value
-                  const currentEnd = getValues("endDate")
-                  if (nextStart && (!currentEnd || currentEnd < nextStart)) {
-                    setValue("endDate", nextStart, { shouldValidate: true })
-                  }
+              <Controller
+                control={control}
+                name="startDate"
+                render={({ field }) => {
+                  const selectedDate = isoToLocalDate(field.value)
+                  const label = formatDisplayDate(field.value)
+                  return (
+                    <Popover
+                      open={startPickerOpen}
+                      onOpenChange={setStartPickerOpen}
+                    >
+                      <PopoverTrigger
+                        render={
+                          <Button
+                            id="declare-event-start-date"
+                            type="button"
+                            variant="outline"
+                            aria-invalid={!!errors.startDate}
+                            className={cn(
+                              "w-full justify-start gap-2 text-left font-normal",
+                              !label && "text-muted-foreground"
+                            )}
+                          />
+                        }
+                      >
+                        <CalendarIcon className="size-4 shrink-0 text-muted-foreground" />
+                        <span>{label || "Pick start date"}</span>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-auto p-0">
+                        <Calendar
+                          mode="single"
+                          selected={selectedDate}
+                          onSelect={(date) => {
+                            if (!date) return
+                            const nextIso = localDateToIso(date)
+                            field.onChange(nextIso)
+                            const currentEnd = getValues("endDate")
+                            if (!currentEnd || currentEnd < nextIso) {
+                              setValue("endDate", nextIso, {
+                                shouldValidate: true,
+                              })
+                            }
+                            setStartPickerOpen(false)
+                          }}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  )
                 }}
               />
               {errors.startDate && (
@@ -257,12 +352,50 @@ export function DeclareEventDialog({
 
             <div className="grid gap-1.5">
               <Label htmlFor="declare-event-end-date">End Date</Label>
-              <Input
-                id="declare-event-end-date"
-                type="date"
-                min={watchedStartDate || undefined}
-                aria-invalid={!!errors.endDate}
-                {...register("endDate")}
+              <Controller
+                control={control}
+                name="endDate"
+                render={({ field }) => {
+                  const selectedDate = isoToLocalDate(field.value)
+                  const minDate = isoToLocalDate(watchedStartDate)
+                  const label = formatDisplayDate(field.value)
+                  return (
+                    <Popover
+                      open={endPickerOpen}
+                      onOpenChange={setEndPickerOpen}
+                    >
+                      <PopoverTrigger
+                        render={
+                          <Button
+                            id="declare-event-end-date"
+                            type="button"
+                            variant="outline"
+                            aria-invalid={!!errors.endDate}
+                            className={cn(
+                              "w-full justify-start gap-2 text-left font-normal",
+                              !label && "text-muted-foreground"
+                            )}
+                          />
+                        }
+                      >
+                        <CalendarIcon className="size-4 shrink-0 text-muted-foreground" />
+                        <span>{label || "Pick end date"}</span>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-auto p-0">
+                        <Calendar
+                          mode="single"
+                          selected={selectedDate}
+                          disabled={minDate ? { before: minDate } : undefined}
+                          onSelect={(date) => {
+                            if (!date) return
+                            field.onChange(localDateToIso(date))
+                            setEndPickerOpen(false)
+                          }}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  )
+                }}
               />
               {errors.endDate && (
                 <p className="text-xs font-medium text-red-600 dark:text-red-400">

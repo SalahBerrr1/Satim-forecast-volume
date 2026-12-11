@@ -15,6 +15,7 @@ import {
   CalendarCheck2,
   List,
   Search,
+  Monitor,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
@@ -322,6 +323,16 @@ export function DashboardView() {
               Review Alerts
             </Button>
           </Link>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => window.open("/wall", "_blank", "noopener,noreferrer")}
+          >
+            <Monitor className="size-3.5" />
+            Launch Ops Wall
+          </Button>
           <Button
             type="button"
             variant="outline"

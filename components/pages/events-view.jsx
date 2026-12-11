@@ -14,6 +14,7 @@ import {
   ClipboardCheck,
   CheckCircle2,
   XCircle,
+  List,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
@@ -23,6 +24,7 @@ import {
   DeclareEventDialog,
   EVENT_CATEGORIES,
 } from "@/components/events/declare-event-dialog"
+import { EventsCalendarView } from "@/components/events/events-calendar-view"
 import {
   Card,
   CardContent,
@@ -42,6 +44,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 const CATEGORY_META = {
   Holiday: {
@@ -124,13 +127,37 @@ export function EventsView() {
   const [error, setError] = React.useState(null)
 
   const isCentralAdmin = role === "Central Admin"
-  const canDeclareEvent = !isCentralAdmin
+  const declareButtonLabel = isCentralAdmin
+    ? "Add Global Event"
+    : "Declare Local Event"
   const canApproveEvents = role !== "Bank User"
   const tableColSpan = canApproveEvents ? 6 : 5
   const [categoryFilter, setCategoryFilter] = React.useState("All")
   const [searchQuery, setSearchQuery] = React.useState("")
+  const [viewMode, setViewMode] = React.useState("calendar")
   const [dialogOpen, setDialogOpen] = React.useState(false)
+  const [dialogInitialValues, setDialogInitialValues] = React.useState(null)
   const [reloadKey, setReloadKey] = React.useState(0)
+
+  const handleOpenBlankDialog = () => {
+    setDialogInitialValues(null)
+    setDialogOpen(true)
+  }
+
+  const handleSelectDateToAdd = React.useCallback((startIso, endIso) => {
+    setDialogInitialValues({
+      startDate: startIso,
+      endDate: endIso || startIso,
+    })
+    setDialogOpen(true)
+  }, [])
+
+  const handleDialogOpenChange = (open) => {
+    setDialogOpen(open)
+    if (!open) {
+      setDialogInitialValues(null)
+    }
+  }
 
   React.useEffect(() => {
     const controller = new AbortController()
@@ -240,21 +267,44 @@ export function EventsView() {
           </p>
         </div>
 
-        {canDeclareEvent && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Tabs value={viewMode} onValueChange={setViewMode}>
+            <TabsList>
+              <TabsTrigger value="list" className="gap-1.5 px-2.5 text-xs">
+                <List className="size-3.5" />
+                List View
+              </TabsTrigger>
+              <TabsTrigger value="calendar" className="gap-1.5 px-2.5 text-xs">
+                <CalendarDays className="size-3.5" />
+                Calendar View
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
           <Button
             size="sm"
             className="w-fit gap-1.5"
-            onClick={() => setDialogOpen(true)}
+            onClick={handleOpenBlankDialog}
           >
             <Plus className="size-4" />
-            Declare New Event
+            {declareButtonLabel}
           </Button>
-        )}
+        </div>
       </div>
 
-      {/* Main Split Grid: Table on the Left, Summary on the Right */}
+      {/* Main Split Grid: List or Calendar on the Left, Summary on the Right */}
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Events Data Table */}
+        {/* Left: Events Data Table OR Calendar View */}
+        {viewMode === "calendar" ? (
+          <div className="lg:col-span-8 xl:col-span-9">
+            <EventsCalendarView
+              events={filteredEvents}
+              isLoading={isLoading}
+              onSelectDateToAdd={handleSelectDateToAdd}
+              onEventDecision={handleEventDecision}
+            />
+          </div>
+        ) : (
         <Card className="lg:col-span-8 xl:col-span-9">
           <CardHeader className="gap-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -492,6 +542,7 @@ export function EventsView() {
             </div>
           </CardContent>
         </Card>
+        )}
 
         {/* Right: Category Breakdown & Quick Declare Panel */}
         <div className="flex flex-col gap-4 lg:col-span-4 xl:col-span-3">
@@ -545,24 +596,23 @@ export function EventsView() {
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-xs leading-relaxed text-muted-foreground">
-                {canDeclareEvent
-                  ? "Declare upcoming holidays, commercial promotions, maintenance windows, or major sports events to update the volume schedule."
-                  : "As Central Admin, you oversee declared events across all member banks and review submissions in the Approvals queue."}
+                {isCentralAdmin
+                  ? "Publish global calendar events visible across all member banks (automatically approved), or review bank submissions in the Approvals queue."
+                  : "Declare upcoming holidays, commercial promotions, maintenance windows, or major sports events for your bank."}
               </p>
-              {canDeclareEvent ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="w-full gap-1.5"
-                  onClick={() => setDialogOpen(true)}
-                >
-                  <Plus className="size-4" />
-                  Declare New Event
-                </Button>
-              ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full gap-1.5"
+                onClick={handleOpenBlankDialog}
+              >
+                <Plus className="size-4" />
+                {declareButtonLabel}
+              </Button>
+              {isCentralAdmin && (
                 <Link href="/approvals" className="block">
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
                     className="w-full gap-1.5"
                   >
@@ -576,14 +626,13 @@ export function EventsView() {
         </div>
       </div>
 
-      {/* Declare New Event Dialog (Modal) — hidden for Central Admin */}
-      {canDeclareEvent && (
-        <DeclareEventDialog
-          open={dialogOpen}
-          onOpenChange={setDialogOpen}
-          onEventCreated={handleEventCreated}
-        />
-      )}
+      {/* Add Global Event / Declare Local Event Dialog */}
+      <DeclareEventDialog
+        open={dialogOpen}
+        onOpenChange={handleDialogOpenChange}
+        initialValues={dialogInitialValues}
+        onEventCreated={handleEventCreated}
+      />
     </div>
   )
 }

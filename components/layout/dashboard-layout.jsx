@@ -17,7 +17,7 @@ function DashboardShell({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = React.useState(false)
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname === "/wall") {
     return <>{children}</>
   }
 

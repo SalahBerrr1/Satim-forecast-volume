@@ -20,8 +20,8 @@ export async function POST(request) {
     const newEvent = {
         ...body,
         impact: body.impact ? body.impact.toLowerCase() : 'medium',
-        status: 'pending',
-        bank_id: '11111111-1111-1111-1111-111111111111',
+        status: body.status ?? 'pending',
+        bank_id: 'bank_id' in body ? body.bank_id : '11111111-1111-1111-1111-111111111111',
         created_by: 'b3a39161-e414-4089-97f5-00cb0a0ae01b'
     }
 

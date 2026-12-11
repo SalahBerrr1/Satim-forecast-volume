@@ -107,40 +107,57 @@ export function HistoricalForecastChart({
   scopeLabel,
   loading = false,
   error = null,
+  isForecastMode = false,
 }) {
   const chartData = React.useMemo(
     () =>
       data.map((item) => ({
         ...item,
+        forecast: isForecastMode ? item.forecast : null,
+        lower_bound: isForecastMode ? item.lower_bound : null,
+        upper_bound: isForecastMode ? item.upper_bound : null,
         uncertainty_band:
-          item.lower_bound != null && item.upper_bound != null
+          isForecastMode &&
+          item.lower_bound != null &&
+          item.upper_bound != null
             ? [item.lower_bound, item.upper_bound]
             : null,
       })),
-    [data]
+    [data, isForecastMode]
   )
 
   const forecastStartDate = React.useMemo(() => {
+    if (!isForecastMode) return null
     const handoff = data.find(
       (d) => d.historical != null && d.forecast != null
     )
     if (handoff) return handoff.date
     const firstForecast = data.find((d) => d.forecast != null)
     return firstForecast?.date
-  }, [data])
+  }, [data, isForecastMode])
 
   return (
     <Card>
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <CardTitle>Historical vs Forecast</CardTitle>
+            <CardTitle>
+              {isForecastMode
+                ? "Historical vs Forecast"
+                : "Historical Transaction Volume"}
+            </CardTitle>
             {scopeLabel && <Badge variant="outline">{scopeLabel}</Badge>}
           </div>
           <CardDescription className="mt-1">
-            Transaction volume with 95% confidence interval (
-            <span className="font-mono text-xs">lower_bound</span> –{" "}
-            <span className="font-mono text-xs">upper_bound</span>).
+            {isForecastMode ? (
+              <>
+                Transaction volume with 95% confidence interval (
+                <span className="font-mono text-xs">lower_bound</span> –{" "}
+                <span className="font-mono text-xs">upper_bound</span>).
+              </>
+            ) : (
+              "Observed historical transaction volume. Click Generate Forecast to run ML projections."
+            )}
           </CardDescription>
         </div>
 
@@ -150,14 +167,18 @@ export function HistoricalForecastChart({
             <span className="h-0.5 w-4 rounded-full bg-blue-600" />
             Historical
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-4 border-t-2 border-dashed border-orange-500" />
-            Forecast
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2.5 w-4 rounded-xs bg-orange-500/20 ring-1 ring-orange-500/35" />
-            Uncertainty Band
-          </span>
+          {isForecastMode && (
+            <>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-0.5 w-4 border-t-2 border-dashed border-orange-500" />
+                Forecast
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-4 rounded-xs bg-orange-500/20 ring-1 ring-orange-500/35" />
+                Uncertainty Band
+              </span>
+            </>
+          )}
         </div>
       </CardHeader>
 
@@ -244,17 +265,19 @@ export function HistoricalForecastChart({
                 )}
 
                 {/* Shaded uncertainty area between lower_bound and upper_bound */}
-                <Area
-                  type="monotone"
-                  dataKey="uncertainty_band"
-                  name="Uncertainty (Lower–Upper)"
-                  stroke="#fdba74"
-                  strokeWidth={1}
-                  strokeOpacity={0.6}
-                  fill="url(#uncertaintyBandGradient)"
-                  fillOpacity={1}
-                  isAnimationActive={false}
-                />
+                {isForecastMode && (
+                  <Area
+                    type="monotone"
+                    dataKey="uncertainty_band"
+                    name="Uncertainty (Lower–Upper)"
+                    stroke="#fdba74"
+                    strokeWidth={1}
+                    strokeOpacity={0.6}
+                    fill="url(#uncertaintyBandGradient)"
+                    fillOpacity={1}
+                    isAnimationActive={false}
+                  />
+                )}
 
                 {/* Historical volume as solid blue line */}
                 <Line
@@ -269,17 +292,19 @@ export function HistoricalForecastChart({
                 />
 
                 {/* Forecast volume as dashed orange line */}
-                <Line
-                  type="monotone"
-                  dataKey="forecast"
-                  name="Forecast Volume"
-                  stroke="#f97316"
-                  strokeWidth={2.5}
-                  strokeDasharray="6 4"
-                  dot={{ r: 3, fill: "#f97316", strokeWidth: 0 }}
-                  activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
-                  isAnimationActive={false}
-                />
+                {isForecastMode && (
+                  <Line
+                    type="monotone"
+                    dataKey="forecast"
+                    name="Forecast Volume"
+                    stroke="#f97316"
+                    strokeWidth={2.5}
+                    strokeDasharray="6 4"
+                    dot={{ r: 3, fill: "#f97316", strokeWidth: 0 }}
+                    activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
+                    isAnimationActive={false}
+                  />
+                )}
               </ComposedChart>
             </ResponsiveContainer>
           </div>

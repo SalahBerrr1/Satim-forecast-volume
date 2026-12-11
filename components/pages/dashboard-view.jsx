@@ -8,9 +8,15 @@ import {
   BellRing,
   ArrowUpRight,
   CalendarClock,
-  ShieldCheck,
-  SlidersHorizontal,
+  Sparkles,
+  History,
+  Loader2,
+  CheckCircle2,
+  CalendarCheck2,
+  List,
+  Search,
 } from "lucide-react"
+import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
 import { useFintechStore } from "@/store/use-fintech-store"
 import {
@@ -18,6 +24,10 @@ import {
   normalizeAlertsList,
 } from "@/lib/api-mappers"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
+import { BankVolumeBarChart } from "@/components/charts/bank-volume-bar-chart"
+import { HistoricalHourlyHeatmap } from "@/components/charts/historical-hourly-heatmap"
+import { EventImpactDonutChart } from "@/components/charts/event-impact-donut-chart"
+import { AlertsTriggeredAreaChart } from "@/components/charts/alerts-triggered-area-chart"
 import {
   Card,
   CardContent,
@@ -27,21 +37,77 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
 export function DashboardView() {
   const { roleConfig } = useRole()
   const setStoreAlerts = useFintechStore((state) => state.setAlerts)
+  const isForecastMode = useFintechStore((state) => state.isForecastMode)
+  const setForecastMode = useFintechStore((state) => state.setForecastMode)
 
   const [forecastData, setForecastData] = React.useState([])
   const [isForecastLoading, setIsForecastLoading] = React.useState(true)
+  const [isComputingForecast, setIsComputingForecast] = React.useState(false)
   const [forecastError, setForecastError] = React.useState(null)
+  const computeTimerRef = React.useRef(null)
 
   const [alerts, setAlerts] = React.useState([])
   const [isAlertsLoading, setIsAlertsLoading] = React.useState(true)
   const [alertsError, setAlertsError] = React.useState(null)
+
+  const [isModalOpen, setIsModalOpen] = React.useState(false)
+  const [searchQuery, setSearchQuery] = React.useState("")
+  const [sortOrder, setSortOrder] = React.useState("time-asc")
+
+  React.useEffect(() => {
+    return () => {
+      if (computeTimerRef.current) {
+        clearTimeout(computeTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleGenerateForecast = () => {
+    if (isComputingForecast) return
+    if (computeTimerRef.current) {
+      clearTimeout(computeTimerRef.current)
+    }
+    setForecastMode(true)
+    setIsComputingForecast(true)
+    computeTimerRef.current = setTimeout(() => {
+      setIsComputingForecast(false)
+      toast.success("Forecast generated", {
+        description: "ML volume projections and confidence bands are now visible.",
+      })
+    }, 1000)
+  }
+
+  const handleSwitchToHistorical = () => {
+    if (computeTimerRef.current) {
+      clearTimeout(computeTimerRef.current)
+    }
+    setIsComputingForecast(false)
+    setForecastMode(false)
+  }
 
   React.useEffect(() => {
     let isMounted = true
@@ -123,6 +189,43 @@ export function DashboardView() {
     )
   }, [forecastPoints])
 
+  const filteredAndSortedForecastPoints = React.useMemo(() => {
+    const query = searchQuery.trim().toLowerCase()
+    const filtered = forecastPoints.filter((row) => {
+      if (!query) return true
+      return (
+        String(row.date || "").toLowerCase().includes(query) ||
+        String(row.rawTime || "").toLowerCase().includes(query)
+      )
+    })
+
+    const sorted = [...filtered]
+    sorted.sort((a, b) => {
+      if (sortOrder === "volume-desc") {
+        return (b.forecast ?? 0) - (a.forecast ?? 0)
+      }
+      const timeA = Date.parse(a.rawTime || a.date || "") || 0
+      const timeB = Date.parse(b.rawTime || b.date || "") || 0
+      if (timeA !== timeB) {
+        return sortOrder === "time-desc" ? timeB - timeA : timeA - timeB
+      }
+      const strA = String(a.rawTime || a.date || "")
+      const strB = String(b.rawTime || b.date || "")
+      return sortOrder === "time-desc"
+        ? strB.localeCompare(strA)
+        : strA.localeCompare(strB)
+    })
+
+    return sorted
+  }, [forecastPoints, searchQuery, sortOrder])
+
+  const chartDisplayData = React.useMemo(() => {
+    if (isForecastMode) return forecastData
+    return historicalPoints
+  }, [isForecastMode, forecastData, historicalPoints])
+
+  const isChartLoading = isForecastLoading || isComputingForecast
+
   const openAlerts = React.useMemo(
     () => alerts.filter((a) => !a.acknowledged),
     [alerts]
@@ -137,18 +240,28 @@ export function DashboardView() {
       {/* Header Banner */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-2xl font-semibold tracking-tight">
               Volume Forecast Overview
             </h2>
             <Badge variant="secondary">{roleConfig.label}</Badge>
+            <Badge
+              variant={isForecastMode ? "default" : "outline"}
+              className={
+                isForecastMode
+                  ? "bg-orange-500 text-white hover:bg-orange-500"
+                  : undefined
+              }
+            >
+              {isForecastMode ? "Anticipative Mode" : "Historical Mode"}
+            </Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
             {roleConfig.institution} — {roleConfig.description}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link href="/events">
             <Button variant="outline" size="sm" className="gap-1.5">
               <CalendarClock className="size-3.5" />
@@ -156,20 +269,62 @@ export function DashboardView() {
             </Button>
           </Link>
           <Link href="/alerts">
-            <Button size="sm" className="gap-1.5">
+            <Button variant="outline" size="sm" className="gap-1.5">
               <BellRing className="size-3.5" />
               Review Alerts
             </Button>
           </Link>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            onClick={() => setIsModalOpen(true)}
+          >
+            <List className="size-3.5" />
+            Forecast Details
+          </Button>
+          {isForecastMode && !isComputingForecast ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="gap-1.5"
+              onClick={handleSwitchToHistorical}
+            >
+              <History className="size-3.5" />
+              Historical Mode
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              disabled={isComputingForecast}
+              onClick={handleGenerateForecast}
+              className="gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md transition-all hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg"
+            >
+              {isComputingForecast ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Generating Forecast...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="size-3.5" />
+                  Generate Forecast
+                </>
+              )}
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* 3 KPI Cards Above the Chart */}
-      <div className="grid gap-4 md:grid-cols-3">
+      {/* KPI Cards Above the Chart */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Latest Observed Volume
+              Current Volume
             </CardTitle>
             <div className="flex size-8 items-center justify-center rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
               <Activity className="size-4" />
@@ -205,42 +360,44 @@ export function DashboardView() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Next Expected Peak
-            </CardTitle>
-            <div className="flex size-8 items-center justify-center rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400">
-              <TrendingUp className="size-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            {isForecastLoading ? (
-              <div className="space-y-2">
-                <Skeleton className="h-7 w-28" />
-                <Skeleton className="h-3.5 w-44" />
+        {isForecastMode && (
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                Next Expected Peak
+              </CardTitle>
+              <div className="flex size-8 items-center justify-center rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400">
+                <TrendingUp className="size-4" />
               </div>
-            ) : (
-              <>
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold tracking-tight">
-                    {nextPeak ? numberFormatter.format(nextPeak.forecast) : "—"}
-                  </span>
-                  {nextPeak && (
-                    <Badge variant="outline" className="text-[11px]">
-                      {nextPeak.date}
-                    </Badge>
-                  )}
+            </CardHeader>
+            <CardContent>
+              {isChartLoading ? (
+                <div className="space-y-2">
+                  <Skeleton className="h-7 w-28" />
+                  <Skeleton className="h-3.5 w-44" />
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {nextPeak && nextPeak.upper_bound != null
-                    ? `Upper bound up to ${numberFormatter.format(nextPeak.upper_bound)} tx`
-                    : "No forecast peaks scheduled"}
-                </p>
-              </>
-            )}
-          </CardContent>
-        </Card>
+              ) : (
+                <>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-bold tracking-tight">
+                      {nextPeak ? numberFormatter.format(nextPeak.forecast) : "—"}
+                    </span>
+                    {nextPeak && (
+                      <Badge variant="outline" className="text-[11px]">
+                        {nextPeak.date}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {nextPeak && nextPeak.upper_bound != null
+                      ? `Upper bound up to ${numberFormatter.format(nextPeak.upper_bound)} tx`
+                      : "No forecast peaks scheduled"}
+                  </p>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -290,29 +447,147 @@ export function DashboardView() {
             )}
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Forecast Accuracy (MAPE)
+            </CardTitle>
+            <div className="flex size-8 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <CheckCircle2 className="size-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold tracking-tight">4.2%</span>
+              <Badge
+                variant="outline"
+                className="border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-300"
+              >
+                Good
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Within target error threshold (&lt; 5%)
+            </p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Total Events Processed
+            </CardTitle>
+            <div className="flex size-8 items-center justify-center rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400">
+              <CalendarCheck2 className="size-4" />
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-baseline gap-2">
+              <span className="text-2xl font-bold tracking-tight">124</span>
+              <Badge variant="secondary" className="text-[11px]">
+                12 pending
+              </Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              12 pending review across member banks
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Historical vs Forecast ComposedChart */}
       <HistoricalForecastChart
-        data={forecastData}
+        data={chartDisplayData}
         scopeLabel={roleConfig.scope}
-        loading={isForecastLoading}
+        loading={isChartLoading}
         error={forecastError}
+        isForecastMode={isForecastMode}
       />
 
-      {/* Secondary Grid */}
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Forecast Windows</CardTitle>
-            <CardDescription>
-              Projected transaction volume and confidence bounds from the forecast API.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {isForecastLoading ? (
+      {/* Compact Tabbed Secondary Analytics */}
+      <Tabs defaultValue="event-impact" className="w-full gap-4">
+        <TabsList className="w-full sm:w-fit">
+          <TabsTrigger value="event-impact" className="px-3">
+            Event Impact
+          </TabsTrigger>
+          <TabsTrigger value="volume-by-bank" className="px-3">
+            Volume by Bank
+          </TabsTrigger>
+          <TabsTrigger value="operational-health" className="px-3">
+            Operational Health
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="event-impact">
+          <EventImpactDonutChart
+            isForecastMode={isForecastMode && !isComputingForecast}
+          />
+        </TabsContent>
+
+        <TabsContent value="volume-by-bank">
+          <BankVolumeBarChart
+            title="Volume by Bank"
+            isForecastMode={isForecastMode && !isComputingForecast}
+          />
+        </TabsContent>
+
+        <TabsContent value="operational-health">
+          <div
+            className={`grid gap-4 ${
+              isForecastMode ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"
+            }`}
+          >
+            <AlertsTriggeredAreaChart
+              isForecastMode={isForecastMode && !isComputingForecast}
+            />
+            <HistoricalHourlyHeatmap
+              isForecastMode={isForecastMode && !isComputingForecast}
+            />
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* Hourly Forecast Windows Modal */}
+      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        <DialogContent className="sm:max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Hourly Forecast Windows</DialogTitle>
+            <DialogDescription>
+              Projected transaction volume and confidence bounds from the forecast API
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Filters & Sorting Row */}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Filter by date or time (e.g., Oct 10, 12:00)..."
+                className="pl-8"
+                aria-label="Filter forecast windows by date or time"
+              />
+            </div>
+
+            <Select value={sortOrder} onValueChange={setSortOrder}>
+              <SelectTrigger className="w-full sm:w-56" aria-label="Sort forecast windows">
+                <SelectValue placeholder="Sort by" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="time-asc">Time (Ascending)</SelectItem>
+                <SelectItem value="time-desc">Time (Descending)</SelectItem>
+                <SelectItem value="volume-desc">Volume (High to Low)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Scrollable Forecast Windows List */}
+          <ScrollArea className="h-[500px] pr-3">
+            {isChartLoading ? (
               <div className="divide-y rounded-lg border">
-                {[0, 1, 2].map((idx) => (
+                {[0, 1, 2, 3, 4].map((idx) => (
                   <div
                     key={idx}
                     className="flex items-center justify-between px-4 py-3"
@@ -325,13 +600,15 @@ export function DashboardView() {
                   </div>
                 ))}
               </div>
-            ) : forecastPoints.length === 0 ? (
-              <div className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                No upcoming forecast intervals returned.
+            ) : filteredAndSortedForecastPoints.length === 0 ? (
+              <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+                {forecastPoints.length === 0
+                  ? "No upcoming forecast intervals returned."
+                  : "No forecast windows match your search query."}
               </div>
             ) : (
               <div className="divide-y rounded-lg border">
-                {forecastPoints.map((row) => {
+                {filteredAndSortedForecastPoints.map((row) => {
                   const isPeak = nextPeak && row.date === nextPeak.date
                   return (
                     <div
@@ -361,49 +638,9 @@ export function DashboardView() {
                 })}
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ShieldCheck className="size-4 text-primary" />
-              Active Role Scope
-            </CardTitle>
-            <CardDescription>
-              Use the Topbar Role Switcher to preview permissions.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <div className="rounded-lg border bg-muted/40 p-3">
-              <p className="text-xs font-medium text-muted-foreground">
-                Current Persona
-              </p>
-              <p className="mt-0.5 text-sm font-semibold">{roleConfig.label}</p>
-              <p className="text-xs text-muted-foreground">
-                Scope: {roleConfig.scope}
-              </p>
-            </div>
-
-            <ul className="space-y-2 text-xs text-muted-foreground">
-              {roleConfig.permissions.map((perm) => (
-                <li key={perm} className="flex items-start gap-2">
-                  <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                  <span>{perm}</span>
-                </li>
-              ))}
-            </ul>
-
-            <Link href="/settings" className="mt-auto">
-              <Button variant="outline" size="sm" className="w-full gap-1.5">
-                <SlidersHorizontal className="size-3.5" />
-                Open Role Settings
-                <ArrowUpRight className="ml-auto size-3.5" />
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

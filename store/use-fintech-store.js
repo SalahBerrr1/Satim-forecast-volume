@@ -5,6 +5,17 @@ import { create } from "zustand"
 export const useFintechStore = create((set) => ({
   alerts: [],
   eventsRefreshKey: 0,
+  isForecastMode: false,
+
+  setForecastMode: (isForecastMode) =>
+    set({
+      isForecastMode: Boolean(isForecastMode),
+    }),
+
+  toggleForecastMode: () =>
+    set((state) => ({
+      isForecastMode: !state.isForecastMode,
+    })),
 
   setAlerts: (alerts) =>
     set({

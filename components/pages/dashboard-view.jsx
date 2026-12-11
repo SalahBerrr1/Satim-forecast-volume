@@ -80,6 +80,9 @@ const HORIZON_LABELS = {
 export function DashboardView() {
   const { roleConfig } = useRole()
   const setStoreAlerts = useFintechStore((state) => state.setAlerts)
+  const acknowledgeStoreAlert = useFintechStore(
+    (state) => state.acknowledgeAlert
+  )
   const isForecastMode = useFintechStore((state) => state.isForecastMode)
   const setForecastMode = useFintechStore((state) => state.setForecastMode)
   const sessionEvents = useFintechStore((state) => state.sessionEvents)
@@ -96,6 +99,7 @@ export function DashboardView() {
   const [alerts, setAlerts] = React.useState([])
   const [isAlertsLoading, setIsAlertsLoading] = React.useState(true)
   const [alertsError, setAlertsError] = React.useState(null)
+  const shownCriticalToastsRef = React.useRef(new Set())
 
   const [events, setEvents] = React.useState([])
 
@@ -128,6 +132,65 @@ export function DashboardView() {
       })
     }, 1000)
   }
+
+  const acknowledgeAlert = React.useCallback(
+    async (alertId, toastId) => {
+      try {
+        const res = await fetch("/api/alerts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: alertId }),
+        })
+
+        if (!res.ok) {
+          const errBody = await res.json().catch(() => ({}))
+          throw new Error(
+            errBody?.error || `Failed to acknowledge alert (${res.status})`
+          )
+        }
+
+        if (toastId) {
+          toast.dismiss(toastId)
+        }
+        setAlerts((prev) =>
+          prev.map((item) =>
+            item.id === alertId
+              ? { ...item, acknowledged: true, is_acknowledged: true }
+              : item
+          )
+        )
+        acknowledgeStoreAlert(alertId)
+        toast.success("Alert acknowledged")
+      } catch (err) {
+        toast.error("Failed to acknowledge alert", {
+          description: err?.message || "Please try again.",
+        })
+      }
+    },
+    [acknowledgeStoreAlert]
+  )
+
+  React.useEffect(() => {
+    if (isAlertsLoading) return
+    const unacknowledgedCritical = alerts.filter(
+      (a) => a.is_acknowledged === false && a.severity === "High"
+    )
+
+    for (const alert of unacknowledgedCritical) {
+      if (shownCriticalToastsRef.current.has(alert.id)) continue
+      shownCriticalToastsRef.current.add(alert.id)
+      const toastId = `critical-alert-${alert.id}`
+      const alertText = alert.detail || alert.title
+      toast.warning(`CRITICAL ALERT: High volume predicted. ${alertText}`, {
+        id: toastId,
+        duration: Infinity,
+        action: {
+          label: "I Read It / Acknowledge",
+          onClick: () => acknowledgeAlert(alert.id, toastId),
+        },
+      })
+    }
+  }, [alerts, isAlertsLoading, acknowledgeAlert])
 
   const handleSwitchToHistorical = () => {
     if (computeTimerRef.current) {
@@ -295,7 +358,7 @@ export function DashboardView() {
       setIsAlertsLoading(true)
       setAlertsError(null)
       try {
-        const res = await fetch("/api/alerts")
+        const res = await fetch("/api/alerts", { cache: "no-store" })
         if (!res.ok) {
           throw new Error(`Failed to fetch alerts (${res.status})`)
         }
@@ -471,7 +534,7 @@ export function DashboardView() {
   const isChartLoading = isForecastLoading || isComputingForecast
 
   const openAlerts = React.useMemo(
-    () => alerts.filter((a) => !a.acknowledged),
+    () => alerts.filter((a) => a.is_acknowledged === false),
     [alerts]
   )
   const highAlertsCount = openAlerts.filter((a) => a.severity === "High").length

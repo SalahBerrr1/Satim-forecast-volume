@@ -42,13 +42,19 @@ export const useFintechStore = create((set) => ({
   acknowledgeAlert: (alertId) =>
     set((state) => ({
       alerts: state.alerts.map((item) =>
-        item.id === alertId ? { ...item, acknowledged: true } : item
+        item.id === alertId
+          ? { ...item, acknowledged: true, is_acknowledged: true }
+          : item
       ),
     })),
 
   acknowledgeAllAlerts: () =>
     set((state) => ({
-      alerts: state.alerts.map((item) => ({ ...item, acknowledged: true })),
+      alerts: state.alerts.map((item) => ({
+        ...item,
+        acknowledged: true,
+        is_acknowledged: true,
+      })),
     })),
 
   triggerEventsRefresh: () =>

@@ -17,7 +17,12 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useRole } from "@/components/providers/role-provider"
 import { useFintechStore } from "@/store/use-fintech-store"
-import { normalizeAlertsList } from "@/lib/api-mappers"
+import {
+  normalizeAlert,
+  normalizeAlertsList,
+  normalizeEventsList,
+  normalizeForecastData,
+} from "@/lib/api-mappers"
 import {
   Card,
   CardContent,
@@ -60,6 +65,21 @@ const SEVERITY_STYLES = {
 }
 
 const SEVERITY_FILTERS = ["All", "High", "Medium", "Low"]
+const TWO_HOURS_MS = 2 * 60 * 60 * 1000
+const numberFormatter = new Intl.NumberFormat("en-US")
+
+function parseEventStartMs(event) {
+  if (event?.rawStartTime) {
+    const ms = Date.parse(event.rawStartTime)
+    if (!Number.isNaN(ms)) return ms
+  }
+  if (event?.startDate) {
+    const timePart = event.startTime || "00:00"
+    const ms = Date.parse(`${event.startDate}T${timePart}:00`)
+    if (!Number.isNaN(ms)) return ms
+  }
+  return null
+}
 
 export function AlertsView() {
   const { role, roleConfig } = useRole()
@@ -80,23 +100,115 @@ export function AlertsView() {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [filtersOpen, setFiltersOpen] = React.useState(false)
   const [reloadKey, setReloadKey] = React.useState(0)
+  const createdReminderKeysRef = React.useRef(new Set())
 
   React.useEffect(() => {
     const controller = new AbortController()
 
-    async function loadAlerts() {
+    async function loadAlertsAndEscalations() {
       try {
-        const res = await fetch("/api/alerts", { signal: controller.signal })
-        if (!res.ok) {
-          const body = await res.json().catch(() => ({}))
+        const [alertsRes, eventsRes, forecastRes] = await Promise.all([
+          fetch("/api/alerts", { signal: controller.signal, cache: "no-store" }),
+          fetch("/api/events", { signal: controller.signal, cache: "no-store" }).catch(() => null),
+          fetch("/api/forecast", { signal: controller.signal, cache: "no-store" }).catch(
+            () => null
+          ),
+        ])
+
+        if (!alertsRes.ok) {
+          const body = await alertsRes.json().catch(() => ({}))
           throw new Error(
-            body?.error || `Failed to fetch alerts (${res.status})`
+            body?.error || `Failed to fetch alerts (${alertsRes.status})`
           )
         }
-        const payload = await res.json()
-        const normalized = normalizeAlertsList(payload)
-        setAlerts(normalized)
-        setStoreAlerts(normalized)
+
+        const alertsPayload = await alertsRes.json()
+        let normalizedAlerts = normalizeAlertsList(alertsPayload)
+
+        // Check for High-Impact events starting within 2 hours and generate Escalation Reminders
+        if (eventsRes && eventsRes.ok) {
+          const eventsPayload = await eventsRes.json().catch(() => [])
+          const eventsList = normalizeEventsList(eventsPayload)
+
+          let predictedPeakVolume = 2500
+          if (forecastRes && forecastRes.ok) {
+            const forecastPayload = await forecastRes.json().catch(() => null)
+            const forecastSeries = normalizeForecastData(forecastPayload)
+            const futurePoints = forecastSeries.filter(
+              (p) => p.forecast != null && p.historical == null
+            )
+            if (futurePoints.length > 0) {
+              predictedPeakVolume = Math.round(
+                Math.max(...futurePoints.map((p) => p.forecast))
+              )
+            }
+          }
+
+          const nowMs = Date.now()
+          const upcomingHighEvents = eventsList.filter((evt) => {
+            if (String(evt.impact || "").toLowerCase() !== "high") return false
+            if (String(evt.status || "").toLowerCase() === "rejected") {
+              return false
+            }
+            const startMs = parseEventStartMs(evt)
+            if (startMs == null) return false
+            const deltaMs = startMs - nowMs
+            return deltaMs > 0 && deltaMs <= TWO_HOURS_MS
+          })
+
+          const newReminders = []
+          for (const evt of upcomingHighEvents) {
+            const reminderKey = `${evt.id || evt.title}`.toLowerCase()
+            const alreadyExists =
+              createdReminderKeysRef.current.has(reminderKey) ||
+              normalizedAlerts.some(
+                (a) =>
+                  a.isReminder &&
+                  String(a.detail || "")
+                    .toLowerCase()
+                    .includes(evt.title.toLowerCase())
+              )
+
+            if (alreadyExists) continue
+            createdReminderKeysRef.current.add(reminderKey)
+
+            const reminderMessage = `REMINDER: ${evt.title} begins in less than 2 hours. Expect ${numberFormatter.format(predictedPeakVolume)} tx/hour.`
+
+            try {
+              const postRes = await fetch("/api/alerts", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: controller.signal,
+                body: JSON.stringify({
+                  message: reminderMessage,
+                  severity: "high",
+                  is_acknowledged: false,
+                  bank_id: evt.bankId || null,
+                }),
+              })
+
+              if (postRes.ok) {
+                const createdPayload = await postRes.json().catch(() => null)
+                const createdRaw = Array.isArray(createdPayload)
+                  ? createdPayload[0]
+                  : createdPayload
+                const normalizedCreated = normalizeAlert(createdRaw)
+                if (normalizedCreated) {
+                  newReminders.push(normalizedCreated)
+                }
+              }
+            } catch {
+              // Ignore individual reminder post error
+            }
+          }
+
+          if (newReminders.length > 0) {
+            normalizedAlerts = [...newReminders, ...normalizedAlerts]
+          }
+        }
+
+        setAlerts(normalizedAlerts)
+        setStoreAlerts(normalizedAlerts)
         setError(null)
       } catch (err) {
         if (err?.name === "AbortError") return
@@ -108,7 +220,7 @@ export function AlertsView() {
       }
     }
 
-    loadAlerts()
+    loadAlertsAndEscalations()
     return () => controller.abort()
   }, [setStoreAlerts, reloadKey])
 
@@ -188,24 +300,95 @@ export function AlertsView() {
     setSearchQuery("")
   }
 
-  const handleAcknowledge = (alert) => {
-    if (alert.acknowledged) return
-    setAlerts((prev) =>
-      prev.map((item) =>
-        item.id === alert.id ? { ...item, acknowledged: true } : item
+  const handleAcknowledge = async (alert) => {
+    if (alert.is_acknowledged) return
+
+    try {
+      const res = await fetch("/api/alerts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: alert.id }),
+      })
+
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        throw new Error(
+          errBody?.error || `Failed to acknowledge alert (${res.status})`
+        )
+      }
+
+      toast.dismiss(`critical-alert-${alert.id}`)
+      setAlerts((prev) =>
+        prev.map((item) =>
+          item.id === alert.id
+            ? { ...item, acknowledged: true, is_acknowledged: true }
+            : item
+        )
       )
-    )
-    acknowledgeStoreAlert(alert.id)
-    toast.success(`Acknowledged ${alert.id}`, {
-      description: alert.title,
-    })
+      acknowledgeStoreAlert(alert.id)
+
+      toast.success(`Acknowledged ${alert.id}`, {
+        description: alert.title,
+      })
+    } catch (err) {
+      toast.error("Failed to acknowledge alert", {
+        description: err?.message || "Please try again.",
+      })
+    }
   }
 
-  const handleAcknowledgeAll = () => {
-    setAlerts((prev) => prev.map((item) => ({ ...item, acknowledged: true })))
-    acknowledgeAllStoreAlerts()
-    toast.success("All alerts acknowledged")
+  const handleAcknowledgeAll = async () => {
+    const openIds = roleScopedAlerts
+      .filter((a) => a.is_acknowledged === false)
+      .map((a) => a.id)
+
+    if (openIds.length === 0) return
+
+    try {
+      const responses = await Promise.all(
+        openIds.map((id) =>
+          fetch("/api/alerts", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id }),
+          })
+        )
+      )
+
+      const failed = responses.find((r) => !r.ok)
+      if (failed) {
+        throw new Error(`Failed to acknowledge alerts (${failed.status})`)
+      }
+
+      for (const id of openIds) {
+        toast.dismiss(`critical-alert-${id}`)
+      }
+
+      setAlerts((prev) =>
+        prev.map((item) => ({
+          ...item,
+          acknowledged: true,
+          is_acknowledged: true,
+        }))
+      )
+      acknowledgeAllStoreAlerts()
+      toast.success("All alerts acknowledged")
+    } catch (err) {
+      toast.error("Failed to acknowledge all alerts", {
+        description: err?.message || "Please try again.",
+      })
+    }
   }
+
+  const unacknowledgedAlerts = React.useMemo(
+    () => filteredAlerts.filter((a) => a.is_acknowledged === false),
+    [filteredAlerts]
+  )
+
+  const acknowledgedAlerts = React.useMemo(
+    () => filteredAlerts.filter((a) => a.is_acknowledged === true),
+    [filteredAlerts]
+  )
 
   return (
     <div className="flex flex-col gap-6">
@@ -420,104 +603,247 @@ export function AlertsView() {
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {filteredAlerts.map((alert) => {
-            const style = SEVERITY_STYLES[alert.severity] || SEVERITY_STYLES.Low
-            const SeverityIcon = style.icon
-
-            return (
-              <Card
-                key={alert.id}
-                className={cn(
-                  "transition-opacity",
-                  style.cardBorder,
-                  alert.acknowledged && "opacity-75"
-                )}
+        <div className="space-y-8">
+          {/* Section 1: Unacknowledged (Action Needed) */}
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold tracking-wide text-foreground uppercase">
+                Unacknowledged (Action Needed)
+              </h3>
+              <Badge
+                variant={
+                  unacknowledgedAlerts.length > 0 ? "destructive" : "secondary"
+                }
+                className="text-[11px]"
               >
-                <CardHeader className="pb-3">
-                  <div className="flex items-start gap-3">
-                    <div
+                {unacknowledgedAlerts.length}
+              </Badge>
+            </div>
+
+            {unacknowledgedAlerts.length === 0 ? (
+              <Card className="border-dashed">
+                <CardContent className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+                  <CheckCircle2 className="size-4 text-emerald-600" />
+                  All matching alerts have been acknowledged.
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                {unacknowledgedAlerts.map((alert) => {
+                  const style =
+                    SEVERITY_STYLES[alert.severity] || SEVERITY_STYLES.Low
+                  const SeverityIcon = style.icon
+
+                  return (
+                    <Card
+                      key={alert.id}
                       className={cn(
-                        "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg",
-                        style.iconWrap
+                        "border-2 border-red-500 ring-0 transition-opacity dark:border-red-500/85"
                       )}
                     >
-                      <SeverityIcon className="size-4" />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        {alert.id && (
-                          <span className="font-mono text-xs text-muted-foreground">
-                            {alert.id}
-                          </span>
+                      <CardHeader className="pb-3">
+                        <div className="flex items-start gap-3">
+                          <div
+                            className={cn(
+                              "mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg",
+                              style.iconWrap
+                            )}
+                          >
+                            <SeverityIcon className="size-4" />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {alert.id && (
+                                <span className="font-mono text-xs text-muted-foreground">
+                                  {alert.id}
+                                </span>
+                              )}
+                              <Badge
+                                variant="outline"
+                                className={style.badgeClass}
+                              >
+                                {alert.severity} Severity
+                              </Badge>
+                            </div>
+                            <CardTitle className="text-base leading-snug">
+                              {alert.title}
+                            </CardTitle>
+                          </div>
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="space-y-3">
+                        {alert.detail && (
+                          <CardDescription className="leading-relaxed">
+                            {alert.detail}
+                          </CardDescription>
                         )}
-                        <Badge variant="outline" className={style.badgeClass}>
-                          {alert.severity} Severity
-                        </Badge>
-                        {alert.acknowledged && (
-                          <Badge variant="outline" className="gap-1">
-                            <CheckCircle2 className="size-3 text-emerald-600" />
-                            Acknowledged
-                          </Badge>
+
+                        {(alert.institution ||
+                          alert.channel ||
+                          alert.timestamp ||
+                          alert.isReminder) && (
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                            {alert.institution && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <Building2 className="size-3.5" />
+                                {alert.institution}
+                              </span>
+                            )}
+                            {alert.channel && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <TrendingUp className="size-3.5" />
+                                {alert.channel}
+                                {alert.deviation ? ` (${alert.deviation})` : ""}
+                              </span>
+                            )}
+                            {alert.timestamp && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <Clock className="size-3.5" />
+                                {alert.timestamp}
+                              </span>
+                            )}
+                            {alert.isReminder && (
+                              <Badge
+                                variant="outline"
+                                className="border-orange-500/40 bg-orange-500/15 text-[10px] font-semibold text-orange-700 dark:text-orange-300"
+                              >
+                                Escalation Reminder
+                              </Badge>
+                            )}
+                          </div>
                         )}
-                      </div>
-                      <CardTitle className="text-base leading-snug">
-                        {alert.title}
-                      </CardTitle>
-                    </div>
-                  </div>
-                </CardHeader>
+                      </CardContent>
 
-                <CardContent className="space-y-3">
-                  {alert.detail && (
-                    <CardDescription className="leading-relaxed">
-                      {alert.detail}
-                    </CardDescription>
-                  )}
+                      <CardFooter className="mt-auto justify-between gap-2">
+                        <span className="text-xs font-medium text-red-600 dark:text-red-400">
+                          Action required
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="default"
+                          onClick={() => handleAcknowledge(alert)}
+                        >
+                          Acknowledge
+                        </Button>
+                      </CardFooter>
+                    </Card>
+                  )
+                })}
+              </div>
+            )}
+          </section>
 
-                  {(alert.institution || alert.channel || alert.timestamp) && (
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-                      {alert.institution && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Building2 className="size-3.5" />
-                          {alert.institution}
-                        </span>
-                      )}
-                      {alert.channel && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <TrendingUp className="size-3.5" />
-                          {alert.channel}
-                          {alert.deviation ? ` (${alert.deviation})` : ""}
-                        </span>
-                      )}
-                      {alert.timestamp && (
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="size-3.5" />
-                          {alert.timestamp}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </CardContent>
+          {/* Section 2: Acknowledged (History) */}
+          {acknowledgedAlerts.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+                  Acknowledged (History)
+                </h3>
+                <Badge variant="outline" className="text-[11px]">
+                  {acknowledgedAlerts.length}
+                </Badge>
+              </div>
 
-                <CardFooter className="mt-auto justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">
-                    {alert.acknowledged
-                      ? "Reviewed by operations"
-                      : "Requires acknowledgement"}
-                  </span>
-                  <Button
-                    size="sm"
-                    variant={alert.acknowledged ? "outline" : "default"}
-                    disabled={alert.acknowledged}
-                    onClick={() => handleAcknowledge(alert)}
-                  >
-                    {alert.acknowledged ? "Acknowledged" : "Acknowledge"}
-                  </Button>
-                </CardFooter>
-              </Card>
-            )
-          })}
+              <div className="grid gap-4 md:grid-cols-2">
+                {acknowledgedAlerts.map((alert) => {
+                  const style =
+                    SEVERITY_STYLES[alert.severity] || SEVERITY_STYLES.Low
+
+                  return (
+                    <Card
+                      key={alert.id}
+                      className="border border-border bg-muted/30 opacity-65 transition-opacity hover:opacity-85"
+                    >
+                      <CardHeader className="pb-3">
+                        <div className="flex items-start gap-3">
+                          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="size-4" />
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              {alert.id && (
+                                <span className="font-mono text-xs text-muted-foreground">
+                                  {alert.id}
+                                </span>
+                              )}
+                              <Badge
+                                variant="outline"
+                                className={style.badgeClass}
+                              >
+                                {alert.severity} Severity
+                              </Badge>
+                              <Badge variant="outline" className="gap-1">
+                                <CheckCircle2 className="size-3 text-emerald-600" />
+                                Acknowledged
+                              </Badge>
+                            </div>
+                            <CardTitle className="text-base leading-snug text-muted-foreground">
+                              {alert.title}
+                            </CardTitle>
+                          </div>
+                        </div>
+                      </CardHeader>
+
+                      <CardContent className="space-y-3">
+                        {alert.detail && (
+                          <CardDescription className="leading-relaxed">
+                            {alert.detail}
+                          </CardDescription>
+                        )}
+
+                        {(alert.institution ||
+                          alert.channel ||
+                          alert.timestamp ||
+                          alert.isReminder) && (
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
+                            {alert.institution && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <Building2 className="size-3.5" />
+                                {alert.institution}
+                              </span>
+                            )}
+                            {alert.channel && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <TrendingUp className="size-3.5" />
+                                {alert.channel}
+                                {alert.deviation ? ` (${alert.deviation})` : ""}
+                              </span>
+                            )}
+                            {alert.timestamp && (
+                              <span className="inline-flex items-center gap-1.5">
+                                <Clock className="size-3.5" />
+                                {alert.timestamp}
+                              </span>
+                            )}
+                            {alert.isReminder && (
+                              <Badge
+                                variant="outline"
+                                className="border-orange-500/40 bg-orange-500/15 text-[10px] font-semibold text-orange-700 dark:text-orange-300"
+                              >
+                                Escalation Reminder
+                              </Badge>
+                            )}
+                          </div>
+                        )}
+                      </CardContent>
+
+                      <CardFooter className="mt-auto justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                          <CheckCircle2 className="size-3.5 text-emerald-600" />
+                          Reviewed by operations
+                        </span>
+                        <Button size="sm" variant="outline" disabled>
+                          Acknowledged
+                        </Button>
+                      </CardFooter>
+                    </Card>
+                  )
+                })}
+              </div>
+            </section>
+          )}
         </div>
       )}
     </div>

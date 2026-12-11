@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { toast } from "sonner"
 import {
   Menu,
@@ -12,13 +12,17 @@ import {
   Building2,
   User,
   Bell,
+  LogOut,
+  CircleUserRound,
 } from "lucide-react"
+import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -39,7 +43,7 @@ function CurrentRouteHeading() {
   const activeItem =
     NAV_ITEMS.find((item) =>
       item.href === "/"
-        ? pathname === "/"
+        ? pathname === "/" || pathname === "/dashboard"
         : pathname === item.href || pathname.startsWith(`${item.href}/`)
     ) || NAV_ITEMS[0]
 
@@ -56,8 +60,10 @@ function CurrentRouteHeading() {
 }
 
 export function Topbar({ onOpenMobileMenu, onToggleCollapse, collapsed }) {
+  const router = useRouter()
   const { role, setRole, roleConfig, roles } = useRole()
   const ActiveRoleIcon = ROLE_ICONS[role] || ShieldCheck
+  const [isSigningOut, setIsSigningOut] = React.useState(false)
 
   const handleRoleChange = (nextRole) => {
     if (nextRole === role) return
@@ -66,6 +72,24 @@ export function Topbar({ onOpenMobileMenu, onToggleCollapse, collapsed }) {
       description:
         roles.find((r) => r.id === nextRole)?.description || undefined,
     })
+  }
+
+  const handleLogout = async () => {
+    if (isSigningOut) return
+    setIsSigningOut(true)
+    try {
+      const supabase = createClient()
+      await supabase.auth.signOut()
+      toast.success("Logged out successfully")
+      router.push("/login")
+      router.refresh()
+    } catch (err) {
+      toast.error("Failed to sign out", {
+        description: err?.message || "Please try again.",
+      })
+    } finally {
+      setIsSigningOut(false)
+    }
   }
 
   return (
@@ -173,6 +197,42 @@ export function Topbar({ onOpenMobileMenu, onToggleCollapse, collapsed }) {
                   )
                 })}
               </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        {/* User Profile Dropdown with Logout */}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-9 rounded-full"
+                aria-label="User profile menu"
+              />
+            }
+          >
+            <CircleUserRound className="size-5 text-muted-foreground" />
+          </DropdownMenuTrigger>
+
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="flex flex-col gap-0.5">
+                <span className="text-sm font-medium">{roleConfig.label}</span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  {roleConfig.institution}
+                </span>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                disabled={isSigningOut}
+                onClick={handleLogout}
+                className="cursor-pointer text-destructive focus:text-destructive"
+              >
+                <LogOut className="size-4" />
+                <span>{isSigningOut ? "Logging out..." : "Logout"}</span>
+              </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>

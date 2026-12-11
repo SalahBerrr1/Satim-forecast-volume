@@ -41,7 +41,7 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
         const Icon = item.icon
         const isActive =
           item.href === "/"
-            ? pathname === "/"
+            ? pathname === "/" || pathname === "/dashboard"
             : pathname === item.href || pathname.startsWith(`${item.href}/`)
 
         const badgeValue =

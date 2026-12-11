@@ -3,18 +3,20 @@
 import * as React from "react"
 import Link from "next/link"
 import {
-  Target,
+  Activity,
   TrendingUp,
   BellRing,
   ArrowUpRight,
   CalendarClock,
   ShieldCheck,
   SlidersHorizontal,
-  RotateCcw,
 } from "lucide-react"
-import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
 import { useFintechStore } from "@/store/use-fintech-store"
+import {
+  normalizeForecastData,
+  normalizeAlertsList,
+} from "@/lib/api-mappers"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
 import { AiAssistantSheet } from "@/components/dashboard/ai-assistant-sheet"
 import {
@@ -26,75 +28,101 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
-const ROLE_MAPE_SUMMARY = {
-  "Central Admin": {
-    mape: "1.6%",
-    mapeDelta: "-0.3% vs prior 7d (24 banks)",
-  },
-  "Bank Admin": {
-    mape: "2.1%",
-    mapeDelta: "-0.2% vs prior 7d (institution)",
-  },
-  "Bank User": {
-    mape: "2.1%",
-    mapeDelta: "Rolling 7-day validation score",
-  },
-}
-
-const FORECAST_WINDOWS = [
-  {
-    window: "08:00 – 11:00",
-    channel: "RTGS Settlement",
-    projected: "42,800 tx",
-    variance: "+2.3%",
-    status: "Normal",
-  },
-  {
-    window: "11:00 – 14:00",
-    channel: "Instant Payments",
-    projected: "68,400 tx",
-    variance: "+11.8%",
-    status: "Elevated",
-  },
-  {
-    window: "14:00 – 17:00",
-    channel: "ACH Batch Clearing",
-    projected: "51,200 tx",
-    variance: "+4.9%",
-    status: "Normal",
-  },
-  {
-    window: "17:00 – 20:00",
-    channel: "Card Network Settlement",
-    projected: "24,000 tx",
-    variance: "-1.2%",
-    status: "Low Risk",
-  },
-]
-
 export function DashboardView() {
-  const { role, roleConfig } = useRole()
-  const forecastData = useFintechStore((state) => state.forecastData)
-  const alerts = useFintechStore((state) => state.alerts)
-  const lastRecalculatedEvent = useFintechStore(
-    (state) => state.lastRecalculatedEvent
-  )
-  const resetForecast = useFintechStore((state) => state.resetForecast)
+  const { roleConfig } = useRole()
+  const setStoreAlerts = useFintechStore((state) => state.setAlerts)
 
-  const kpi = ROLE_MAPE_SUMMARY[role] || ROLE_MAPE_SUMMARY["Central Admin"]
+  const [forecastData, setForecastData] = React.useState([])
+  const [isForecastLoading, setIsForecastLoading] = React.useState(true)
+  const [forecastError, setForecastError] = React.useState(null)
+
+  const [alerts, setAlerts] = React.useState([])
+  const [isAlertsLoading, setIsAlertsLoading] = React.useState(true)
+  const [alertsError, setAlertsError] = React.useState(null)
+
+  React.useEffect(() => {
+    let isMounted = true
+
+    async function fetchForecast() {
+      setIsForecastLoading(true)
+      setForecastError(null)
+      try {
+        const res = await fetch("/api/forecast")
+        if (!res.ok) {
+          throw new Error(`Failed to fetch forecast (${res.status})`)
+        }
+        const payload = await res.json()
+        if (!isMounted) return
+        setForecastData(normalizeForecastData(payload))
+      } catch (err) {
+        if (!isMounted) return
+        setForecastError(err?.message || "Unable to load forecast data.")
+      } finally {
+        if (isMounted) setIsForecastLoading(false)
+      }
+    }
+
+    fetchForecast()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
+  React.useEffect(() => {
+    let isMounted = true
+
+    async function fetchAlerts() {
+      setIsAlertsLoading(true)
+      setAlertsError(null)
+      try {
+        const res = await fetch("/api/alerts")
+        if (!res.ok) {
+          throw new Error(`Failed to fetch alerts (${res.status})`)
+        }
+        const payload = await res.json()
+        if (!isMounted) return
+        const normalized = normalizeAlertsList(payload)
+        setAlerts(normalized)
+        setStoreAlerts(normalized)
+      } catch (err) {
+        if (!isMounted) return
+        setAlertsError(err?.message || "Unable to load alerts.")
+      } finally {
+        if (isMounted) setIsAlertsLoading(false)
+      }
+    }
+
+    fetchAlerts()
+    return () => {
+      isMounted = false
+    }
+  }, [setStoreAlerts])
+
+  const historicalPoints = React.useMemo(
+    () => forecastData.filter((d) => d.historical != null),
+    [forecastData]
+  )
+
+  const forecastPoints = React.useMemo(
+    () => forecastData.filter((d) => d.forecast != null && d.historical == null),
+    [forecastData]
+  )
+
+  const latestHistorical = React.useMemo(() => {
+    if (historicalPoints.length === 0) return null
+    return historicalPoints[historicalPoints.length - 1]
+  }, [historicalPoints])
 
   const nextPeak = React.useMemo(() => {
-    const forecastPoints = forecastData.filter(
-      (d) => d.forecast != null && d.historical == null
-    )
     if (forecastPoints.length === 0) return null
     return forecastPoints.reduce((max, curr) =>
       curr.forecast > max.forecast ? curr : max
     )
-  }, [forecastData])
+  }, [forecastPoints])
 
   const openAlerts = React.useMemo(
     () => alerts.filter((a) => !a.acknowledged),
@@ -137,54 +165,44 @@ export function DashboardView() {
         </div>
       </div>
 
-      {/* Live Forecast Recalculation Banner */}
-      {lastRecalculatedEvent && (
-        <div className="flex flex-col gap-2 rounded-lg border border-orange-500/40 bg-orange-500/10 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 text-foreground">
-            <TrendingUp className="size-4 shrink-0 text-orange-600 dark:text-orange-400" />
-            <span>
-              Forecast recalculated (<strong>+20%</strong>) for high-impact
-              event: <strong>{lastRecalculatedEvent}</strong>.
-            </span>
-          </div>
-          <Button
-            variant="outline"
-            size="xs"
-            className="w-fit gap-1.5"
-            onClick={() => {
-              resetForecast()
-              toast.info("Forecast reset to baseline mock data")
-            }}
-          >
-            <RotateCcw className="size-3" />
-            Reset Baseline
-          </Button>
-        </div>
-      )}
-
-      {/* 3 Required KPI Cards Above the Chart */}
+      {/* 3 KPI Cards Above the Chart */}
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Forecast Accuracy (MAPE)
+              Latest Observed Volume
             </CardTitle>
             <div className="flex size-8 items-center justify-center rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
-              <Target className="size-4" />
+              <Activity className="size-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight">
-                {kpi.mape}
-              </span>
-              <Badge variant="secondary" className="text-[11px]">
-                On Target
-              </Badge>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {kpi.mapeDelta}
-            </p>
+            {isForecastLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-7 w-28" />
+                <Skeleton className="h-3.5 w-40" />
+              </div>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-bold tracking-tight">
+                    {latestHistorical
+                      ? numberFormatter.format(latestHistorical.historical)
+                      : "—"}
+                  </span>
+                  {latestHistorical && (
+                    <Badge variant="secondary" className="text-[11px]">
+                      {latestHistorical.date}
+                    </Badge>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {historicalPoints.length > 0
+                    ? `${historicalPoints.length} historical data points loaded`
+                    : "No historical volume records"}
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -198,21 +216,30 @@ export function DashboardView() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight">
-                {nextPeak ? numberFormatter.format(nextPeak.forecast) : "—"}
-              </span>
-              {nextPeak && (
-                <Badge variant="outline" className="text-[11px]">
-                  {nextPeak.date}
-                </Badge>
-              )}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {nextPeak
-                ? `Upper bound up to ${numberFormatter.format(nextPeak.upper_bound)} tx`
-                : "No forecast peaks scheduled"}
-            </p>
+            {isForecastLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-7 w-28" />
+                <Skeleton className="h-3.5 w-44" />
+              </div>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-bold tracking-tight">
+                    {nextPeak ? numberFormatter.format(nextPeak.forecast) : "—"}
+                  </span>
+                  {nextPeak && (
+                    <Badge variant="outline" className="text-[11px]">
+                      {nextPeak.date}
+                    </Badge>
+                  )}
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {nextPeak && nextPeak.upper_bound != null
+                    ? `Upper bound up to ${numberFormatter.format(nextPeak.upper_bound)} tx`
+                    : "No forecast peaks scheduled"}
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -226,29 +253,42 @@ export function DashboardView() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl font-bold tracking-tight">
-                  {openAlerts.length}
-                </span>
-                <Badge
-                  variant={openAlerts.length > 0 ? "destructive" : "secondary"}
-                  className="text-[11px]"
-                >
-                  {openAlerts.length > 0 ? "Action Needed" : "All Clear"}
-                </Badge>
+            {isAlertsLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-7 w-24" />
+                <Skeleton className="h-3.5 w-44" />
               </div>
-              <Link
-                href="/alerts"
-                className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
-              >
-                Inspect
-                <ArrowUpRight className="size-3.5" />
-              </Link>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {highAlertsCount} High, {mediumAlertsCount} Medium unacknowledged
-            </p>
+            ) : alertsError ? (
+              <p className="text-xs text-destructive">{alertsError}</p>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-2xl font-bold tracking-tight">
+                      {openAlerts.length}
+                    </span>
+                    <Badge
+                      variant={
+                        openAlerts.length > 0 ? "destructive" : "secondary"
+                      }
+                      className="text-[11px]"
+                    >
+                      {openAlerts.length > 0 ? "Action Needed" : "All Clear"}
+                    </Badge>
+                  </div>
+                  <Link
+                    href="/alerts"
+                    className="inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline"
+                  >
+                    Inspect
+                    <ArrowUpRight className="size-3.5" />
+                  </Link>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {highAlertsCount} High, {mediumAlertsCount} Medium unacknowledged
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -257,48 +297,71 @@ export function DashboardView() {
       <HistoricalForecastChart
         data={forecastData}
         scopeLabel={roleConfig.scope}
+        loading={isForecastLoading}
+        error={forecastError}
       />
 
       {/* Secondary Grid */}
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Intraday Forecast Windows</CardTitle>
+            <CardTitle>Forecast Windows</CardTitle>
             <CardDescription>
-              Projected transaction volume breakdown across today&apos;s clearing rails.
+              Projected transaction volume and confidence bounds from the forecast API.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="divide-y rounded-lg border">
-              {FORECAST_WINDOWS.map((row) => (
-                <div
-                  key={row.window}
-                  className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div>
-                    <p className="text-sm font-medium">{row.channel}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Window: {row.window}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
-                      <p className="text-sm font-semibold">{row.projected}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {row.variance}
-                      </p>
+            {isForecastLoading ? (
+              <div className="divide-y rounded-lg border">
+                {[0, 1, 2].map((idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between px-4 py-3"
+                  >
+                    <div className="space-y-1.5">
+                      <Skeleton className="h-4 w-32" />
+                      <Skeleton className="h-3 w-44" />
                     </div>
-                    <Badge
-                      variant={
-                        row.status === "Elevated" ? "destructive" : "secondary"
-                      }
-                    >
-                      {row.status}
-                    </Badge>
+                    <Skeleton className="h-5 w-20" />
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : forecastPoints.length === 0 ? (
+              <div className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+                No upcoming forecast intervals returned.
+              </div>
+            ) : (
+              <div className="divide-y rounded-lg border">
+                {forecastPoints.map((row) => {
+                  const isPeak = nextPeak && row.date === nextPeak.date
+                  return (
+                    <div
+                      key={row.rawTime || row.date}
+                      className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div>
+                        <p className="text-sm font-medium">{row.date}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {row.lower_bound != null && row.upper_bound != null
+                            ? `Range: ${numberFormatter.format(row.lower_bound)} – ${numberFormatter.format(row.upper_bound)} tx`
+                            : "Confidence bounds unavailable"}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="text-right">
+                          <p className="text-sm font-semibold">
+                            {numberFormatter.format(row.forecast)} tx
+                          </p>
+                        </div>
+                        <Badge variant={isPeak ? "destructive" : "secondary"}>
+                          {isPeak ? "Peak" : "Forecast"}
+                        </Badge>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
 

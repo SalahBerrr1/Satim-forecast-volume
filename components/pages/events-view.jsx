@@ -14,10 +14,13 @@ import {
   Search,
   TrendingUp,
   ClipboardCheck,
+  Loader2,
+  CheckCircle2,
+  XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
-import { useFintechStore } from "@/store/use-fintech-store"
+import { normalizeEvent, normalizeEventsList } from "@/lib/api-mappers"
 import {
   Card,
   CardContent,
@@ -52,6 +55,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Skeleton } from "@/components/ui/skeleton"
 
 const CATEGORIES = ["Holiday", "Commercial", "Sports"]
 const IMPACT_LEVELS = ["High", "Medium", "Low"]
@@ -121,17 +125,20 @@ const fullDateFmt = new Intl.DateTimeFormat("en-US", {
 })
 
 function parseUtcDate(dateStr) {
-  const [year, month, day] = dateStr.split("-").map(Number)
-  return new Date(Date.UTC(year, month - 1, day))
+  const parts = String(dateStr).split("-").map(Number)
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]))
 }
 
 function formatDateRange(startDate, endDate) {
   if (!startDate) return "—"
   const start = parseUtcDate(startDate)
+  if (!start) return startDate
   if (!endDate || startDate === endDate) {
     return fullDateFmt.format(start)
   }
   const end = parseUtcDate(endDate)
+  if (!end) return fullDateFmt.format(start)
   if (start.getUTCFullYear() === end.getUTCFullYear()) {
     return `${shortDateFmt.format(start)} – ${fullDateFmt.format(end)}`
   }
@@ -139,8 +146,11 @@ function formatDateRange(startDate, endDate) {
 }
 
 function getStatusVariant(status) {
-  if (status === "Active") return "default"
-  if (status === "Scheduled" || status === "Declared") return "secondary"
+  if (status === "Active" || status === "Approved") return "default"
+  if (status === "Rejected") return "destructive"
+  if (status === "Scheduled" || status === "Declared" || status === "Pending") {
+    return "secondary"
+  }
   return "outline"
 }
 
@@ -152,13 +162,55 @@ function getImpactVariant(impact) {
 
 export function EventsView() {
   const { role, roleConfig } = useRole()
-  const events = useFintechStore((state) => state.events)
-  const declareEvent = useFintechStore((state) => state.declareEvent)
 
-  const canDeclareEvent = role !== "Central Admin"
+  const [events, setEvents] = React.useState([])
+  const [isLoading, setIsLoading] = React.useState(true)
+  const [error, setError] = React.useState(null)
+  const [isSubmitting, setIsSubmitting] = React.useState(false)
+
+  const isCentralAdmin = role === "Central Admin"
+  const canDeclareEvent = !isCentralAdmin
+  const canApproveEvents = role !== "Bank User"
+  const tableColSpan = canApproveEvents ? 6 : 5
   const [categoryFilter, setCategoryFilter] = React.useState("All")
   const [searchQuery, setSearchQuery] = React.useState("")
   const [dialogOpen, setDialogOpen] = React.useState(false)
+  const [reloadKey, setReloadKey] = React.useState(0)
+
+  React.useEffect(() => {
+    const controller = new AbortController()
+
+    async function loadEvents() {
+      try {
+        const res = await fetch("/api/events", { signal: controller.signal })
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}))
+          throw new Error(
+            body?.error || `Failed to fetch events (${res.status})`
+          )
+        }
+        const payload = await res.json()
+        setEvents(normalizeEventsList(payload))
+        setError(null)
+      } catch (err) {
+        if (err?.name === "AbortError") return
+        setError(err?.message || "Unable to load events.")
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false)
+        }
+      }
+    }
+
+    loadEvents()
+    return () => controller.abort()
+  }, [reloadKey])
+
+  const handleRetry = () => {
+    setIsLoading(true)
+    setError(null)
+    setReloadKey((prev) => prev + 1)
+  }
 
   const {
     register,
@@ -182,36 +234,89 @@ export function EventsView() {
     }
   }
 
-  const onSubmit = (values) => {
+  const onSubmit = async (values) => {
     const resolvedEndDate = values.endDate || values.startDate
+    setIsSubmitting(true)
 
-    const { event, recalculated } = declareEvent({
-      title: values.title,
-      category: values.category,
-      startDate: values.startDate,
-      endDate: resolvedEndDate,
-      impact: values.impact,
-      institution: roleConfig.institution,
-    })
+    try {
+      const res = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: values.title.trim(),
+          start_time: values.startDate,
+          end_time: resolvedEndDate,
+          category: values.category,
+          impact: values.impact,
+        }),
+      })
 
-    if (categoryFilter !== "All" && categoryFilter !== values.category) {
-      setCategoryFilter("All")
+      const payload = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(payload?.error || `Failed to declare event (${res.status})`)
+      }
+
+      const createdRaw = Array.isArray(payload) ? payload[0] : payload
+      const createdEvent = normalizeEvent(createdRaw)
+      if (createdEvent) {
+        setEvents((prev) => [createdEvent, ...prev])
+      }
+
+      if (categoryFilter !== "All" && categoryFilter !== values.category) {
+        setCategoryFilter("All")
+      }
+      setSearchQuery("")
+      reset(DEFAULT_FORM_VALUES)
+      setDialogOpen(false)
+
+      toast.success("Event Declared Successfully", {
+        description: `"${values.title.trim()}" has been added to the events list.`,
+      })
+
+      setReloadKey((prev) => prev + 1)
+    } catch (err) {
+      toast.error("Unable to declare event", {
+        description: err?.message || "Please try again.",
+      })
+    } finally {
+      setIsSubmitting(false)
     }
-    setSearchQuery("")
-    reset(DEFAULT_FORM_VALUES)
-    setDialogOpen(false)
+  }
 
-    toast.success("Event Declared Successfully", {
-      description: recalculated
-        ? `"${event.title}" added — forecast recalculated (+20%) and alert created.`
-        : `"${event.title}" added to the schedule and alert created.`,
-    })
+  const handleEventDecision = (event, nextStatus) => {
+    setEvents((prev) =>
+      prev.map((item) =>
+        item.id === event.id ? { ...item, status: nextStatus } : item
+      )
+    )
+    if (nextStatus === "Approved") {
+      toast.success(`Approved "${event.title}"`, {
+        description: `Approved by ${roleConfig.label}`,
+      })
+    } else {
+      toast.info(`Rejected "${event.title}"`, {
+        description: `Rejected by ${roleConfig.label}`,
+      })
+    }
   }
 
   const startDateRegister = register("startDate")
 
-  const filteredEvents = React.useMemo(() => {
+  const roleScopedEvents = React.useMemo(() => {
+    if (isCentralAdmin) return events
     return events.filter((event) => {
+      if (event.bankId && roleConfig.bankId) {
+        return event.bankId === roleConfig.bankId
+      }
+      if (event.institution && roleConfig.institution) {
+        return event.institution === roleConfig.institution
+      }
+      return true
+    })
+  }, [events, isCentralAdmin, roleConfig.bankId, roleConfig.institution])
+
+  const filteredEvents = React.useMemo(() => {
+    return roleScopedEvents.filter((event) => {
       const matchesCategory =
         categoryFilter === "All" || event.category === categoryFilter
       const matchesSearch =
@@ -220,14 +325,14 @@ export function EventsView() {
         event.id.toLowerCase().includes(searchQuery.trim().toLowerCase())
       return matchesCategory && matchesSearch
     })
-  }, [events, categoryFilter, searchQuery])
+  }, [roleScopedEvents, categoryFilter, searchQuery])
 
   const categoryCounts = React.useMemo(() => {
     return CATEGORIES.reduce((acc, cat) => {
-      acc[cat] = events.filter((e) => e.category === cat).length
+      acc[cat] = roleScopedEvents.filter((e) => e.category === cat).length
       return acc
     }, {})
-  }, [events])
+  }, [roleScopedEvents])
 
   return (
     <div className="flex flex-col gap-6">
@@ -264,7 +369,11 @@ export function EventsView() {
               <div>
                 <CardTitle>Declared Events</CardTitle>
                 <CardDescription>
-                  Showing {filteredEvents.length} of {events.length} events
+                  {isLoading ? (
+                    <Skeleton className="mt-1 h-4 w-36" />
+                  ) : (
+                    `Showing ${filteredEvents.length} of ${roleScopedEvents.length} events (${isCentralAdmin ? "All Banks" : roleConfig.institution})`
+                  )}
                 </CardDescription>
               </div>
 
@@ -291,7 +400,7 @@ export function EventsView() {
                   onClick={() => setCategoryFilter(cat)}
                 >
                   {cat}
-                  {cat !== "All" && (
+                  {cat !== "All" && !isLoading && (
                     <span className="ml-1 opacity-75">
                       ({categoryCounts[cat] || 0})
                     </span>
@@ -310,17 +419,70 @@ export function EventsView() {
                     <TableHead>Category</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="pr-4 text-right">Impact</TableHead>
+                    <TableHead className={canApproveEvents ? "text-right" : "pr-4 text-right"}>
+                      Impact
+                    </TableHead>
+                    {canApproveEvents && (
+                      <TableHead className="pr-4 text-right">Actions</TableHead>
+                    )}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredEvents.length === 0 ? (
+                  {isLoading ? (
+                    Array.from({ length: 5 }).map((_, index) => (
+                      <TableRow key={index}>
+                        <TableCell className="pl-4">
+                          <div className="space-y-1.5">
+                            <Skeleton className="h-4 w-44" />
+                            <Skeleton className="h-3 w-20" />
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-5 w-24 rounded-full" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-4 w-32" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-5 w-20 rounded-full" />
+                        </TableCell>
+                        <TableCell className={canApproveEvents ? "text-right" : "pr-4 text-right"}>
+                          <Skeleton className="ml-auto h-5 w-16 rounded-full" />
+                        </TableCell>
+                        {canApproveEvents && (
+                          <TableCell className="pr-4 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <Skeleton className="h-7 w-16 rounded-md" />
+                              <Skeleton className="h-7 w-14 rounded-md" />
+                            </div>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))
+                  ) : error ? (
+                    <TableRow>
+                      <TableCell colSpan={tableColSpan} className="h-28 text-center">
+                        <div className="flex flex-col items-center gap-2">
+                          <p className="text-sm text-destructive">{error}</p>
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={handleRetry}
+                          >
+                            Retry
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ) : filteredEvents.length === 0 ? (
                     <TableRow>
                       <TableCell
-                        colSpan={5}
+                        colSpan={tableColSpan}
                         className="h-24 text-center text-muted-foreground"
                       >
-                        No events match your current filter.
+                        {roleScopedEvents.length === 0
+                          ? "No events declared yet."
+                          : "No events match your current filter."}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -328,15 +490,18 @@ export function EventsView() {
                       const meta =
                         CATEGORY_META[event.category] || CATEGORY_META.Holiday
                       const CategoryIcon = meta.icon
+                      const isPending = event.status === "Pending"
 
                       return (
                         <TableRow key={event.id}>
                           <TableCell className="pl-4 font-medium">
                             <div className="flex flex-col">
                               <span>{event.title}</span>
-                              <span className="font-mono text-[11px] font-normal text-muted-foreground">
-                                {event.id}
-                              </span>
+                              {event.id && (
+                                <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                                  {event.id}
+                                </span>
+                              )}
                             </div>
                           </TableCell>
 
@@ -360,16 +525,55 @@ export function EventsView() {
                             </Badge>
                           </TableCell>
 
-                          <TableCell className="pr-4 text-right">
+                          <TableCell className={canApproveEvents ? "text-right" : "pr-4 text-right"}>
                             <div className="inline-flex items-center justify-end gap-2">
-                              <span className="font-mono text-xs text-muted-foreground">
-                                {event.expectedLift}
-                              </span>
+                              {event.expectedLift && (
+                                <span className="font-mono text-xs text-muted-foreground">
+                                  {event.expectedLift}
+                                </span>
+                              )}
                               <Badge variant={getImpactVariant(event.impact)}>
                                 {event.impact}
                               </Badge>
                             </div>
                           </TableCell>
+
+                          {canApproveEvents && (
+                            <TableCell className="pr-4 text-right">
+                              {isPending ? (
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="default"
+                                    className="gap-1"
+                                    onClick={() =>
+                                      handleEventDecision(event, "Approved")
+                                    }
+                                  >
+                                    <CheckCircle2 className="size-3" />
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="xs"
+                                    variant="outline"
+                                    className="gap-1"
+                                    onClick={() =>
+                                      handleEventDecision(event, "Rejected")
+                                    }
+                                  >
+                                    <XCircle className="size-3" />
+                                    Reject
+                                  </Button>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">
+                                  {event.status}
+                                </span>
+                              )}
+                            </TableCell>
+                          )}
                         </TableRow>
                       )
                     })
@@ -407,7 +611,13 @@ export function EventsView() {
                       </div>
                       <span className="text-sm font-medium">{cat}</span>
                     </div>
-                    <Badge variant="secondary">{categoryCounts[cat] || 0}</Badge>
+                    {isLoading ? (
+                      <Skeleton className="h-5 w-8 rounded-full" />
+                    ) : (
+                      <Badge variant="secondary">
+                        {categoryCounts[cat] || 0}
+                      </Badge>
+                    )}
                   </div>
                 )
               })}
@@ -421,13 +631,13 @@ export function EventsView() {
                 Forecast Integration
               </CardTitle>
               <CardDescription>
-                High-impact events automatically recalculate forecast volume (+20%) and trigger alerts.
+                Declared events are stored in the backend and factored into volume forecasts.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {canDeclareEvent
-                  ? "Declare upcoming holidays, commercial promotions, or major sports events to update the Dashboard forecast curve and alert feed."
+                  ? "Declare upcoming holidays, commercial promotions, or major sports events to update the volume schedule."
                   : "As Central Admin, you oversee declared events across all member banks and review submissions in the Approvals queue."}
               </p>
               {canDeclareEvent ? (
@@ -464,8 +674,7 @@ export function EventsView() {
             <DialogHeader>
               <DialogTitle>Declare New Event</DialogTitle>
               <DialogDescription>
-                Add an event to global state. High-impact events recalculate the
-                forecast (+20%) and push a new alert.
+                Submit a new calendar event to the backend for forecast integration.
               </DialogDescription>
             </DialogHeader>
 
@@ -588,7 +797,6 @@ export function EventsView() {
                           {IMPACT_LEVELS.map((level) => (
                             <SelectItem key={level} value={level}>
                               {level}
-                              {level === "High" ? " (+20% forecast)" : ""}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -607,11 +815,17 @@ export function EventsView() {
                 <Button
                   type="button"
                   variant="outline"
+                  disabled={isSubmitting}
                   onClick={() => handleOpenChange(false)}
                 >
                   Cancel
                 </Button>
-                <Button type="submit">Add Event</Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting && (
+                    <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                  )}
+                  Add Event
+                </Button>
               </DialogFooter>
             </form>
           </DialogContent>

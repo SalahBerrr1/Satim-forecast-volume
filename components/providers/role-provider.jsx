@@ -8,6 +8,7 @@ export const ROLES = [
     label: "Central Admin",
     shortLabel: "Central",
     scope: "Global Network",
+    bankId: null,
     institution: "Central Clearing Authority",
     description:
       "Network-wide volume forecasting, bank oversight, and global policies.",
@@ -23,6 +24,7 @@ export const ROLES = [
     label: "Bank Admin",
     shortLabel: "Bank Admin",
     scope: "Institution",
+    bankId: "11111111-1111-1111-1111-111111111111",
     institution: "Atlas Commercial Bank",
     description:
       "Institution-level forecasting, alert routing, and team management.",
@@ -38,6 +40,7 @@ export const ROLES = [
     label: "Bank User",
     shortLabel: "Analyst",
     scope: "Operations",
+    bankId: "11111111-1111-1111-1111-111111111111",
     institution: "Atlas Commercial Bank",
     description:
       "Monitor daily volume forecasts, upcoming events, and operational alerts.",

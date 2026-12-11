@@ -22,12 +22,14 @@ import { useFintechStore } from "@/store/use-fintech-store"
 import {
   normalizeForecastData,
   normalizeAlertsList,
+  normalizeEventsList,
 } from "@/lib/api-mappers"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
 import { BankVolumeBarChart } from "@/components/charts/bank-volume-bar-chart"
 import { HistoricalHourlyHeatmap } from "@/components/charts/historical-hourly-heatmap"
 import { EventImpactDonutChart } from "@/components/charts/event-impact-donut-chart"
 import { AlertsTriggeredAreaChart } from "@/components/charts/alerts-triggered-area-chart"
+import { AiCopilotBanner } from "@/components/dashboard/ai-copilot-banner"
 import {
   Card,
   CardContent,
@@ -73,6 +75,8 @@ export function DashboardView() {
   const [alerts, setAlerts] = React.useState([])
   const [isAlertsLoading, setIsAlertsLoading] = React.useState(true)
   const [alertsError, setAlertsError] = React.useState(null)
+
+  const [events, setEvents] = React.useState([])
 
   const [isModalOpen, setIsModalOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
@@ -167,6 +171,27 @@ export function DashboardView() {
     }
   }, [setStoreAlerts])
 
+  React.useEffect(() => {
+    let isMounted = true
+
+    async function fetchEvents() {
+      try {
+        const res = await fetch("/api/events")
+        if (!res.ok) return
+        const payload = await res.json()
+        if (!isMounted) return
+        setEvents(normalizeEventsList(payload))
+      } catch {
+        // Non-blocking: banner falls back to 'Normal Seasonality'
+      }
+    }
+
+    fetchEvents()
+    return () => {
+      isMounted = false
+    }
+  }, [])
+
   const historicalPoints = React.useMemo(
     () => forecastData.filter((d) => d.historical != null),
     [forecastData]
@@ -188,6 +213,29 @@ export function DashboardView() {
       curr.forecast > max.forecast ? curr : max
     )
   }, [forecastPoints])
+
+  const peakVolume = React.useMemo(
+    () => (nextPeak?.forecast != null ? Math.round(nextPeak.forecast) : 0),
+    [nextPeak]
+  )
+
+  const averageVolume = React.useMemo(() => {
+    if (historicalPoints.length === 0) return 0
+    const total = historicalPoints.reduce(
+      (sum, point) => sum + (point.historical ?? 0),
+      0
+    )
+    return Math.round(total / historicalPoints.length)
+  }, [historicalPoints])
+
+  const highestImpactEventName = React.useMemo(() => {
+    if (events.length === 0) return "Normal Seasonality"
+    const priority = { High: 3, Medium: 2, Low: 1 }
+    const sorted = [...events].sort(
+      (a, b) => (priority[b.impact] || 0) - (priority[a.impact] || 0)
+    )
+    return sorted[0]?.title || "Normal Seasonality"
+  }, [events])
 
   const filteredAndSortedForecastPoints = React.useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
@@ -318,6 +366,15 @@ export function DashboardView() {
           )}
         </div>
       </div>
+
+      {/* Hybrid AI Copilot Banner (Forecast Mode only) */}
+      {isForecastMode && !isComputingForecast && (
+        <AiCopilotBanner
+          peakVolume={peakVolume}
+          averageVolume={averageVolume}
+          eventName={highestImpactEventName}
+        />
+      )}
 
       {/* KPI Cards Above the Chart */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">

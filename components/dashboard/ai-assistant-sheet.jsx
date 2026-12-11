@@ -10,6 +10,8 @@ import {
   Check,
   Loader2,
   CalendarPlus,
+  Mic,
+  Square,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -42,17 +44,37 @@ const INITIAL_MESSAGES = [
   },
 ]
 
+const subscribeNoop = () => () => {}
+
+function getSpeechSupportSnapshot() {
+  return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
+}
+
+function getServerSpeechSupportSnapshot() {
+  return false
+}
+
 export function AiAssistantSheet() {
   const [open, setOpen] = React.useState(false)
   const [input, setInput] = React.useState("")
   const [messages, setMessages] = React.useState(INITIAL_MESSAGES)
   const [isThinking, setIsThinking] = React.useState(false)
+  const [isListening, setIsListening] = React.useState(false)
   const [copiedId, setCopiedId] = React.useState(null)
   const [declareModalOpen, setDeclareModalOpen] = React.useState(false)
   const [draftEventValues, setDraftEventValues] = React.useState(null)
 
+  const isSpeechSupported = React.useSyncExternalStore(
+    subscribeNoop,
+    getSpeechSupportSnapshot,
+    getServerSpeechSupportSnapshot
+  )
+
   const scrollEndRef = React.useRef(null)
   const nextIdRef = React.useRef(1)
+  const recognitionRef = React.useRef(null)
+  const transcriptRef = React.useRef("")
+  const sendMessageRef = React.useRef(null)
 
   React.useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -125,6 +147,96 @@ export function AiAssistantSheet() {
   const handleSubmit = (e) => {
     e.preventDefault()
     sendMessage(input)
+  }
+
+  React.useEffect(() => {
+    sendMessageRef.current = sendMessage
+  })
+
+  React.useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.abort()
+        } catch {
+          // Ignore abort errors during unmount
+        }
+        recognitionRef.current = null
+      }
+    }
+  }, [])
+
+  const handleToggleVoiceInput = () => {
+    if (!isSpeechSupported) {
+      toast.error("Voice input not supported in this browser")
+      return
+    }
+
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop()
+      } catch {
+        setIsListening(false)
+      }
+      return
+    }
+
+    const SpeechRecognition =
+      window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SpeechRecognition) return
+
+    try {
+      const recognition = new SpeechRecognition()
+      recognition.lang = "en-US"
+      recognition.interimResults = true
+      recognition.continuous = false
+
+      transcriptRef.current = ""
+      recognitionRef.current = recognition
+
+      recognition.onstart = () => {
+        setIsListening(true)
+      }
+
+      recognition.onresult = (event) => {
+        let combined = ""
+        for (let i = 0; i < event.results.length; i++) {
+          combined += event.results[i][0]?.transcript || ""
+        }
+        transcriptRef.current = combined.trim()
+        setInput(combined.trim())
+      }
+
+      recognition.onerror = (event) => {
+        setIsListening(false)
+        recognitionRef.current = null
+        if (event.error === "not-allowed") {
+          toast.error("Microphone permission denied", {
+            description: "Allow microphone access in your browser to use voice input.",
+          })
+        } else if (event.error !== "aborted" && event.error !== "no-speech") {
+          toast.error("Voice recognition error", {
+            description: `Could not capture speech (${event.error}).`,
+          })
+        }
+      }
+
+      recognition.onend = () => {
+        setIsListening(false)
+        recognitionRef.current = null
+        const finalTranscript = transcriptRef.current.trim()
+        transcriptRef.current = ""
+        if (finalTranscript) {
+          setInput(finalTranscript)
+          sendMessageRef.current?.(finalTranscript)
+        }
+      }
+
+      recognition.start()
+    } catch {
+      setIsListening(false)
+      toast.error("Unable to start voice input")
+    }
   }
 
   const handleCopyJson = async (id, payload) => {
@@ -300,6 +412,23 @@ export function AiAssistantSheet() {
             </div>
           </div>
 
+          {/* Live Listening Indicator */}
+          {isListening && (
+            <div className="flex items-center justify-between border-t border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-700 dark:text-red-300">
+              <span className="inline-flex items-center gap-2 font-medium">
+                <span className="size-2 animate-ping rounded-full bg-red-500" />
+                Listening... Speak your event details
+              </span>
+              <button
+                type="button"
+                onClick={handleToggleVoiceInput}
+                className="font-semibold underline hover:opacity-80"
+              >
+                Stop
+              </button>
+            </div>
+          )}
+
           {/* Chat Input Composer */}
           <form
             onSubmit={handleSubmit}
@@ -308,15 +437,48 @@ export function AiAssistantSheet() {
             <Input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="e.g., I have a promo next Friday"
+              placeholder={
+                isListening
+                  ? "Listening..."
+                  : "e.g., I have a promo next Friday"
+              }
               aria-label="Message AI Assistant"
               className="h-9 flex-1"
               disabled={isThinking}
             />
             <Button
+              type="button"
+              size="icon-lg"
+              variant="outline"
+              disabled={isThinking || !isSpeechSupported}
+              onClick={handleToggleVoiceInput}
+              title={
+                !isSpeechSupported
+                  ? "Voice input not supported in this browser"
+                  : isListening
+                    ? "Stop recording"
+                    : "Speak event details"
+              }
+              aria-label={
+                isListening ? "Stop voice recording" : "Start voice input"
+              }
+              className={cn(
+                "shrink-0 transition-colors",
+                isListening
+                  ? "animate-pulse border-red-500 bg-red-500/15 text-red-600 hover:bg-red-500/20 hover:text-red-700 dark:text-red-400"
+                  : "hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+              )}
+            >
+              {isListening ? (
+                <Square className="size-3.5 fill-current" />
+              ) : (
+                <Mic className="size-4" />
+              )}
+            </Button>
+            <Button
               type="submit"
               size="icon-lg"
-              disabled={!input.trim() || isThinking}
+              disabled={!input.trim() || isThinking || isListening}
               aria-label="Send message"
             >
               {isThinking ? (

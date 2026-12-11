@@ -132,9 +132,6 @@ export function DashboardView() {
     setIsExportingReport(true)
 
     try {
-      // Allow off-screen secondary charts staging container to mount and render SVGs
-      await new Promise((resolve) => setTimeout(resolve, 250))
-
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
         import("html2canvas-pro"),
         import("jspdf"),
@@ -449,7 +446,7 @@ export function DashboardView() {
   ).length
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
       {/* Header Banner */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -761,22 +758,25 @@ export function DashboardView() {
         />
       </div>
 
-      {/* Off-screen staging container for secondary analytics during PDF export */}
-      {isExportingReport && (
-        <div
-          id="pdf-secondary-charts"
-          aria-hidden="true"
-          className="pointer-events-none fixed top-0 -left-[9999px] grid w-[1200px] grid-cols-2 gap-6 bg-background p-4"
-        >
-          <EventImpactDonutChart isForecastMode={isForecastMode} />
-          <BankVolumeBarChart
-            title="Volume by Bank"
-            isForecastMode={isForecastMode}
-          />
-          <AlertsTriggeredAreaChart isForecastMode={isForecastMode} />
-          <HistoricalHourlyHeatmap isForecastMode={isForecastMode} />
-        </div>
-      )}
+      {/* Secondary Charts Grid (All 4 visualizations visible at a glance) */}
+      <div
+        id="pdf-secondary-charts"
+        className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2"
+      >
+        <EventImpactDonutChart
+          isForecastMode={isForecastMode && !isComputingForecast}
+        />
+        <AlertsTriggeredAreaChart
+          isForecastMode={isForecastMode && !isComputingForecast}
+        />
+        <BankVolumeBarChart
+          title="Volume by Bank"
+          isForecastMode={isForecastMode && !isComputingForecast}
+        />
+        <HistoricalHourlyHeatmap
+          isForecastMode={isForecastMode && !isComputingForecast}
+        />
+      </div>
 
       {/* Hourly Forecast Windows Modal */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>

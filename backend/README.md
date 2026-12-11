@@ -14,10 +14,17 @@ Self-contained FastAPI backend serving hourly interbank transaction history and 
 backend/
 ├── app/
 │   ├── __init__.py
-│   └── main.py                  # FastAPI service, CORS, validation, artifact loader, fallback
+│   ├── main.py                  # FastAPI service (/predict + mounts monitoring router)
+│   └── monitoring_routes.py     # /monitoring/* REST endpoints (summary, eval, drift, registry, retraining)
 ├── artifacts/
 │   ├── models/
 │   │   └── final_forecaster_bundle.joblib
+│   ├── monitoring/
+│   │   ├── monitoring.db        # SQLite monitoring, drift, registry, retraining & audit store
+│   │   ├── active_champion.json # Active champion pointer (rollback-safe)
+│   │   ├── synthetic_demo_actuals.csv
+│   │   └── synthetic_demo_forecasts.csv
+│   ├── challengers/             # Isolated challenger runs & comparison reports
 │   ├── outputs/
 │   │   ├── submission_nov_2026.csv
 │   │   └── nov2026_volume_peak_alerts.csv
@@ -26,9 +33,19 @@ backend/
 │   └── default_config.yaml
 ├── data/
 │   └── raw/                     # Original 7 CSV datasets (read-only)
-├── src/                         # Preprocessing, feature engineering, uncertainty, and models
+├── reports/
+│   ├── PROMOTION_REPORT.md
+│   └── MONITORING_IMPLEMENTATION_REPORT.md
+├── src/
+│   ├── monitoring/              # SQLite schema, CSV/manual actuals adapters, metrics, synthetic demo
+│   ├── drift/                   # PSI, KS, data-quality checks, degradation alerts
+│   ├── model_registry/          # Version registry, SHA-256 checksums, promotion, rollback
+│   ├── retraining/              # Data gates, isolated training, 6 promotion gates, approval
+│   └── ...                      # Preprocessing, feature engineering, postprocessing, uncertainty, models
 ├── tests/
-│   └── test_api.py              # Automated API, schema, CORS, fallback, and inference tests
+│   ├── test_api.py              # API, schema, CORS, fallback, and inference tests
+│   ├── test_promoted_improvements.py
+│   └── test_monitoring_and_retraining.py
 ├── .gitignore
 ├── README.md
 ├── requirements.txt
@@ -150,8 +167,10 @@ The HTTP response header `X-Forecast-Mode` explicitly identifies the active mode
 From inside the `backend/` directory:
 
 ```bash
-pytest tests/test_api.py -v
+pytest tests/ -v
 ```
+
+*(Runs `/predict` API tests, promoted Option 1 parity tests, and monitoring/drift/retraining/registry tests.)*
 
 ## 14. GitHub & Git LFS Notes
 
@@ -183,3 +202,113 @@ const data = await response.json();
 ```
 
 **Important for multi-machine / deployed setups:** `localhost` refers to the machine running the browser. When the frontend and backend run on different machines (or containers/hosts), replace `http://localhost:8000` with the backend server's actual reachable hostname or IP address (for example `http://<backend-host>:8000` or an environment variable such as `NEXT_PUBLIC_API_URL`), and add the frontend's origin to `allow_origins` in `app/main.py` if it differs from `http://localhost:3000`.
+
+---
+
+## 16. Model Monitoring, Drift Detection & Controlled Retraining (Phase 2)
+
+### Data Availability & Demo Isolation
+No continuous live actual-transactions feed exists in this repository (`transactions_hourly_train.csv` ends `2026-10-31T23:00:00+01:00`). Monitoring supports:
+- **`CsvActualsAdapter` / Manual API Ingestion (`data_scope="real"`)**: Ingests real delayed/batch actuals cleanly, preserving `NaN` missingness and preventing duplicate keys.
+- **Explicit Synthetic Demo (`data_scope="synthetic_demo"`)**: Isolated demonstration dataset (`is_synthetic=True`), **never** mixed with real evaluations or retraining data gates.
+
+Initialize SQLite storage and seed the protected champion + synthetic demo data from `backend/`:
+
+```powershell
+python -m src.monitoring.init_storage --with-synthetic-demo
+```
+
+### Monitoring & Lifecycle Endpoints (`/monitoring/*`)
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/monitoring/summary` | Feed status, active champion, latest `real` & `synthetic_demo` evaluations, open alerts |
+| `POST` | `/monitoring/forecasts/ingest` | Log forecasts (`created_at < target_timestamp` enforced) |
+| `POST` | `/monitoring/actuals/ingest` | Ingest actuals via JSON `rows` or `csv_path` (`CsvActualsAdapter`) |
+| `POST` | `/monitoring/evaluate` | Evaluate matched forecasts vs actuals + run PSI/KS drift checks |
+| `GET` | `/monitoring/performance` | Filterable evaluation metrics (`overall`, by `horizon_hours`, `bank_id`, `channel`, secondary targets) |
+| `GET` | `/monitoring/drift` | Latest data-quality, feature, volume, and performance drift reports |
+| `GET` | `/monitoring/alerts` | Open/acknowledged drift and data-quality alerts (`POST /monitoring/alerts/{id}/acknowledge`) |
+| `GET` | `/monitoring/retraining/recommendation` | Retraining policy recommendation based on open alerts & new real rows |
+| `POST` | `/monitoring/retraining/request` | Create gated retraining request (optionally execute isolated challenger pipeline) |
+| `GET` | `/monitoring/retraining/status/{request_id}` | Check request status and challenger gate comparison report |
+| `GET` | `/monitoring/challengers/{version_id}/evaluation` | Inspect registered challenger metrics, segment deltas & 6 promotion gates |
+| `GET` | `/monitoring/registry` | List active pointer, all registered versions (`champion`, `challenger`, `rejected`, `archived`), and audit log |
+| `POST` | `/monitoring/registry/{version_id}/approve` | Explicit human approval + gate verification + champion promotion |
+| `POST` | `/monitoring/registry/{version_id}/reject` | Explicit challenger rejection |
+| `POST` | `/monitoring/registry/rollback` | Restore a previous champion (e.g., `v1.0.0-champion`) with checksum check |
+
+### Authentication, Authorization & CSV Confinement (Phase 2.2)
+
+- `/predict`, `/docs`, and `/openapi.json` remain open for frontend integration.
+- **Every `/monitoring/*` endpoint fails closed** (returns HTTP `401` if tokens are unconfigured or missing/invalid, and HTTP `403` for insufficient RBAC role). Tokens are verified in constant time and never read from request bodies (`actor`/`approved_by` body claims are rejected/ignored in favor of the verified credential).
+- **Roles**:
+  - `viewer`: read-only endpoints (`GET /monitoring/summary`, `/performance`, `/drift`, `/alerts`, `/retraining/recommendation`, `/retraining/status/{id}`, `/challengers/{id}/evaluation`, `/registry`).
+  - `operator`: telemetry ingestion, evaluation, alert ack, and retraining requests (`POST /monitoring/forecasts/ingest`, `/actuals/ingest`, `/evaluate`, `/alerts/{id}/acknowledge`, `/retraining/request`).
+  - `admin`: model promotion governance (`POST /monitoring/registry/{version_id}/approve`, `/reject`, `/rollback`).
+- **Environment variables**:
+  - `MONITORING_VIEWER_TOKEN`, `MONITORING_OPERATOR_TOKEN`, `MONITORING_ADMIN_TOKEN` (individual role tokens), or JSON `MONITORING_API_TOKENS='{"<token>":{"subject":"alice","role":"admin"}}'`.
+  - `MONITORING_INGESTION_DIR`: optional override for allowlisted CSV directory (defaults to `backend/data/ingestion/`). Path traversal (`..`), symlinks, and non-`.csv` files are rejected with HTTP `400`/`403`.
+  - `FORECAST_AUTO_CAPTURE`: `true` (default) to idempotently persist real `/predict` outputs (`mock` mode is never persisted).
+
+Example local development setup (PowerShell):
+```powershell
+$env:MONITORING_VIEWER_TOKEN="dev-viewer-token"
+$env:MONITORING_OPERATOR_TOKEN="dev-operator-token"
+$env:MONITORING_ADMIN_TOKEN="dev-admin-token"
+uvicorn app.main:app --reload --port 8000
+```
+
+### Example API Calls & Sample Responses
+
+1. **Monitoring Summary** (`viewer`+):
+```bash
+curl -H "Authorization: Bearer $MONITORING_VIEWER_TOKEN" \
+  "http://localhost:8000/monitoring/summary"
+```
+```json
+{
+  "data_feed_status": "offline_csv_adapter_only",
+  "live_production_feed_connected": false,
+  "active_champion": {
+    "version_id": "v1.0.0-champion",
+    "status": "champion",
+    "data_cutoff": "2026-10-31T23:00:00+01:00"
+  },
+  "forecast_record_counts": {"synthetic_demo": 4200},
+  "actual_record_counts": {"synthetic_demo": 4200},
+  "open_alerts_count": 0
+}
+```
+
+2. **Ingest Actuals from Confined Directory & Trigger Evaluation + Drift Check** (`operator`+):
+```bash
+# Place CSV inside backend/data/ingestion/ and pass a safe relative filename:
+curl -X POST "http://localhost:8000/monitoring/actuals/ingest" \
+  -H "Authorization: Bearer $MONITORING_OPERATOR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"is_synthetic": false, "csv_path": "new_actuals.csv"}'
+
+curl -X POST "http://localhost:8000/monitoring/evaluate" \
+  -H "Authorization: Bearer $MONITORING_OPERATOR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"model_version": "v1.0.0-champion", "data_scope": "real", "run_drift": true}'
+```
+
+3. **Request Retraining (`operator`+), Approve Challenger (`admin`), or Rollback (`admin`)**:
+```bash
+curl -X POST "http://localhost:8000/monitoring/retraining/request" \
+  -H "Authorization: Bearer $MONITORING_OPERATOR_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"reason": "Confirmed volume drift", "execute_training": false}'
+
+curl -X POST "http://localhost:8000/monitoring/registry/<version_id>/approve" \
+  -H "Authorization: Bearer $MONITORING_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"reason": "All 6 promotion gates passed"}'
+
+curl -X POST "http://localhost:8000/monitoring/registry/rollback" \
+  -H "Authorization: Bearer $MONITORING_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"target_version_id": "v1.0.0-champion", "reason": "Restore baseline champion"}'
+```

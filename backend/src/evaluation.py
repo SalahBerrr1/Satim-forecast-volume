@@ -21,7 +21,8 @@ from .models import (
     SeasonalNaiveForecaster,
     XGBoostForecaster,
 )
-from .peak_detection import evaluate_peak_detection_against_labels
+from .peak_detection import attach_clean_robust_baselines, evaluate_peak_and_anomaly_detection
+from .postprocessing import apply_guichet_zero_mask, apply_ordered_raw_conformal_bounds
 from .preprocessing import RawDatasets, attach_outage_and_peak_flags, get_series_key
 from .uncertainty import ConformalIntervalCalibrator, interval_metrics, pinball_loss
 
@@ -319,6 +320,73 @@ def run_leakage_checks(
         )
     )
 
+    # 5. Proposed calendar and pending declared events must not enter default forecasts
+    cal_prop = pd.concat(
+        [
+            raw.calendar_events,
+            pd.DataFrame(
+                [
+                    {
+                        "event_id": "CAL_PROP_TEST",
+                        "title": "Proposed Leak Test",
+                        "category": "sport",
+                        "start_datetime": origin_ts + pd.Timedelta(hours=4),
+                        "end_datetime": origin_ts + pd.Timedelta(hours=10),
+                        "scope": "national",
+                        "channels_concerned": "GAB,MOBILE",
+                        "expected_impact": "élevé",
+                        "validation_status": "proposé",
+                        "confidence_level": 0.5,
+                    }
+                ]
+            ),
+        ],
+        ignore_index=True,
+    )
+    dec_pend = pd.concat(
+        [
+            raw.declared_events,
+            pd.DataFrame(
+                [
+                    {
+                        "declared_event_id": "DEC_PEND_TEST",
+                        "bank_id": "BNK_01",
+                        "title": "Pending Leak Test",
+                        "event_type": "promotion commerçant",
+                        "start_datetime": origin_ts + pd.Timedelta(hours=6),
+                        "end_datetime": origin_ts + pd.Timedelta(hours=18),
+                        "channels_concerned": "GAB",
+                        "declared_impact": "élevé",
+                        "declared_at": origin_ts - pd.Timedelta(days=2),
+                        "visibility": "publié_immédiatement",
+                        "validation_status": "en_attente",
+                        "validated_at": pd.NaT,
+                    }
+                ]
+            ),
+        ],
+        ignore_index=True,
+    )
+    feat_gov, _ = build_feature_table(
+        sub_df,
+        banks=raw.banks,
+        calendar_events=cal_prop,
+        declared_events=dec_pend,
+        cfg=cfg,
+        forecast_origin=origin_ts,
+        audit_log_df=raw.event_audit_log,
+        enforce_as_of_time=True,
+        include_pending=False,
+    )
+    gov_leak = float(
+        np.max(
+            np.abs(
+                feat_base.loc[feat_base["timestamp_hour"] >= origin_ts, ["cal_event_count", "dec_event_count"]].to_numpy()
+                - feat_gov.loc[feat_gov["timestamp_hour"] >= origin_ts, ["cal_event_count", "dec_event_count"]].to_numpy()
+            )
+        )
+    )
+
     target_cols_in_feats = [
         c
         for c in (
@@ -338,6 +406,7 @@ def run_leakage_checks(
         and (max_asof_leak == 0.0)
         and (central_leak == 0.0)
         and (pk_leak == 0.0)
+        and (gov_leak == 0.0)
         and (len(target_cols_in_feats) == 0)
     )
     return {
@@ -346,6 +415,7 @@ def run_leakage_checks(
         "as_of_time_leak_max_diff": max_asof_leak,
         "central_isolation_leak_max_diff": central_leak,
         "peak_labels_future_leak_max_diff": pk_leak,
+        "unapproved_event_governance_leak_max_diff": gov_leak,
         "target_or_label_cols_in_features": target_cols_in_feats,
     }
 
@@ -422,12 +492,20 @@ def run_walk_forward_backtest(
             "evt_is_sport_rebound_2h",
         ]
         fold_actuals[fold_id] = val_df[keep_cols].copy()
+        fold_actuals[fold_id]["origin"] = val_start
 
         for m_name in list(available_models):
             try:
                 model = build_model_factory(m_name, cfg)
                 model.fit(train_df, feature_cols)
                 preds = model.predict(val_df)
+                preds = apply_guichet_zero_mask(
+                    val_df,
+                    preds,
+                    calendar_events=raw.calendar_events,
+                    as_of_time=val_start if enforce_as_of else None,
+                    audit_log_df=raw.event_audit_log,
+                )
                 fold_preds[fold_id][m_name] = preds
                 m_metrics = compute_all_target_metrics(val_df, preds)
                 fold_records.append(
@@ -540,7 +618,15 @@ def run_walk_forward_backtest(
             cal_p_prior = pd.concat([fold_preds[pid][best_model_name] for pid in prev_fids], ignore_index=True)
             calibrator = ConformalIntervalCalibrator(alpha=alpha)
             calibrator.fit(cal_y_prior, cal_p_prior)
-            cal_curr = calibrator.apply(fold_actuals[curr_fid], fold_preds[curr_fid][best_model_name])
+            fold_origin = pd.Timestamp(fold_actuals[curr_fid]["origin"].iloc[0])
+            cal_curr = apply_ordered_raw_conformal_bounds(
+                calibrator,
+                fold_actuals[curr_fid],
+                fold_preds[curr_fid][best_model_name],
+                calendar_events=raw.calendar_events,
+                as_of_time=fold_origin if enforce_as_of else None,
+                audit_log_df=raw.event_audit_log,
+            )
             cal_eval_y_parts.append(fold_actuals[curr_fid])
             cal_eval_p_parts.append(cal_curr)
 
@@ -580,16 +666,14 @@ def run_walk_forward_backtest(
         ch_rows.append({"channel": ch, "rows": len(idx), **m_ch})
     channel_df = pd.DataFrame(ch_rows).sort_values("channel").reset_index(drop=True)
 
-    # Peak detection evaluation on observed non-missing causal OOF
-    pk_cfg = cfg.get("peak_detection", {})
-    peak_eval = evaluate_peak_detection_against_labels(
-        causal_y_df,
+    # Peak detection evaluation strictly on predicted tx_count_pred using clean median/MAD baselines
+    pk_eval_df = causal_y_df.copy()
+    pk_eval_df["tx_count_pred"] = best_oof["tx_count_pred"].to_numpy(dtype=np.float64)
+    pk_eval_df = attach_clean_robust_baselines(clean_df, raw.peak_labels, pk_eval_df, origin_col="origin")
+    peak_eval = evaluate_peak_and_anomaly_detection(
+        pk_eval_df,
         raw.peak_labels,
-        value_col="tx_count",
-        z_peak=float(pk_cfg.get("z_score_threshold", 2.5)),
-        z_drop=float(pk_cfg.get("drop_z_threshold", -2.2)),
-        ratio_peak=float(pk_cfg.get("ratio_peak_threshold", 1.45)),
-        ratio_drop=float(pk_cfg.get("ratio_drop_threshold", 0.55)),
+        value_col="tx_count_pred",
     )
 
     summary = {

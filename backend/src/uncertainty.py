@@ -130,7 +130,9 @@ class ConformalIntervalCalibrator:
             lo = np.maximum(0.0, point - adj)
             hi = np.maximum(point, point + adj)
 
-        out["tx_count_p10"] = np.round(lo, 2)
-        out["tx_count_p50"] = np.round(point, 2)
-        out["tx_count_p90"] = np.round(hi, 2)
+        out["tx_count_p10"] = np.round(np.maximum(0.0, lo), 2)
+        out["tx_count_p50"] = np.round(np.maximum(0.0, point), 2)
+        out["tx_count_p90"] = np.round(np.maximum(0.0, hi), 2)
+        out["tx_count_p10"] = np.minimum(out["tx_count_p10"], out["tx_count_p50"])
+        out["tx_count_p90"] = np.maximum(out["tx_count_p90"], out["tx_count_p50"])
         return out

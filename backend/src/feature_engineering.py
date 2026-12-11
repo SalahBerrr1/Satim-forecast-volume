@@ -301,6 +301,7 @@ def build_feature_table(
     viewer_bank_id: Optional[str] = None,
     audit_log_df: Optional[pd.DataFrame] = None,
     enforce_as_of_time: Optional[bool] = None,
+    include_pending: bool = False,
 ) -> Tuple[pd.DataFrame, List[str]]:
     """Build the full leakage-safe feature table and return `(df, feature_columns)`."""
     data_cfg = cfg.get("data", {})
@@ -323,6 +324,7 @@ def build_feature_table(
         viewer_bank_id=viewer_bank_id,
         as_of_time=as_of_time,
         audit_log_df=audit_log_df,
+        include_pending=include_pending,
     )
     df = df.merge(event_grid, on=["timestamp_hour", "bank_id", "channel"], how="left")
 

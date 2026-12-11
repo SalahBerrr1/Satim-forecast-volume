@@ -86,3 +86,27 @@ peak_detection:
   ratio_drop_threshold: 0.55
   volume_load_alert_ratio: 0.70  # alert when predicted bank-level tx_count >= 70% of capacity_tx_per_hour
   alert_label: "pic de volume attendu"
+
+monitoring:
+  live_feed_connected: false
+  ingestion_mode: "csv_or_manual_api_adapter"
+  db_relative_path: "artifacts/monitoring/monitoring.db"
+
+drift:
+  psi_warning: 0.10
+  psi_critical: 0.25
+  ks_alpha: 0.01
+  min_feature_samples: 168
+  min_volume_samples: 168
+  min_perf_samples: 48
+  wape_rel_warning: 0.15
+  wape_rel_critical: 0.25
+  missing_rate_warning: 0.05
+  missing_rate_critical: 0.20
+
+retraining:
+  min_new_valid_rows: 168
+  max_segment_wape_regression_pp: 1.0
+  min_interval_coverage: 0.72
+  max_interval_coverage: 0.88
+  require_explicit_human_approval: true

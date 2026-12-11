@@ -25,8 +25,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict
 from xgboost.core import _LIB, _check_call, c_array, c_bst_ulong
 
+from app.security import SecurityConfig
 from src.config import ProjectPaths, REQUIRED_RAW_FILES, load_config
+from src.event_intelligence import apply_residual_event_uplift
 from src.feature_engineering import build_feature_table
+from src.model_registry import (
+    ensure_champion_seeded,
+    get_champion,
+    load_bundle_compat,
+    reconcile_registry_and_pointer,
+    verify_artifact_checksum,
+)
+from src.monitoring import MonitoringStore, ingest_forecasts_dataframe, resolve_monitoring_paths
+from src.postprocessing import apply_ordered_raw_conformal_bounds, apply_submission_postprocessing
 from src.preprocessing import (
     attach_outage_and_peak_flags,
     build_future_grid,
@@ -178,62 +189,9 @@ def _format_timestamp(ts: pd.Timestamp) -> str:
     return pd.Timestamp(ts).strftime(TIMESTAMP_FMT)
 
 
-def load_model_bundle(bundle_path: Path) -> Dict[str, Any]:
-    """Load `final_forecaster_bundle.joblib`, handling cross-OS XGBoost RNG state serialization.
-
-    On Linux (Colab), XGBoost serializes `Config.learner.generic_param.rng_state` with decimal
-    integers, which Windows `XGBoosterUnserializeFromBuffer` may reject as `input stream corrupted`.
-    When that occurs, the platform-independent UBJSON `Model` object inside the buffer is loaded
-    directly via `Booster.load_model()` without modifying the saved `.joblib` artifact.
-    """
-    if not bundle_path.is_file():
-        raise FileNotFoundError(f"Model bundle not found at: {bundle_path}")
-
-    orig_setstate = xgb.Booster.__setstate__
-
-    def _compat_setstate(self_booster: xgb.Booster, state: Dict[str, Any]) -> None:
-        try:
-            orig_setstate(self_booster, state)
-        except xgb.core.XGBoostError as exc:
-            if "input stream corrupted" not in str(exc):
-                raise
-            buf = bytes(state["handle"])
-            model_marker = b"L\x00\x00\x00\x00\x00\x00\x00\x05Model{"
-            marker_pos = buf.find(model_marker)
-            if marker_pos == -1 or not buf.endswith(b"}"):
-                raise
-            model_ubj = bytearray(buf[marker_pos + len(model_marker) - 1 : -1])
-            dmats = c_array(ctypes.c_void_p, [])
-            handle = ctypes.c_void_p()
-            _check_call(_LIB.XGBoosterCreate(dmats, c_bst_ulong(0), ctypes.byref(handle)))
-            new_state = dict(state)
-            new_state["handle"] = handle
-            self_booster.__dict__.update(new_state)
-            self_booster.load_model(model_ubj)
-
-    xgb.Booster.__setstate__ = _compat_setstate
-    try:
-        bundle = joblib.load(bundle_path)
-    finally:
-        xgb.Booster.__setstate__ = orig_setstate
-
-    if not isinstance(bundle, dict) or "ensemble" not in bundle or "calibrator" not in bundle:
-        raise ValueError("Loaded joblib artifact does not match expected forecaster bundle structure.")
-
-    # Ensure PyTorch neural forecaster runs on CPU when CUDA is unavailable.
-    try:
-        import torch
-
-        if not torch.cuda.is_available():
-            for model in bundle["ensemble"].models.values():
-                if hasattr(model, "device_"):
-                    model.device_ = "cpu"
-                if hasattr(model, "net_") and model.net_ is not None:
-                    model.net_ = model.net_.to("cpu")
-    except ImportError:
-        pass
-
-    return bundle
+def load_model_bundle(bundle_path: Path, expected_sha256: Optional[str] = None) -> Dict[str, Any]:
+    """Load forecaster bundle safely (verifying SHA-256 if provided) with cross-OS XGBoost support."""
+    return load_bundle_compat(bundle_path, expected_sha256=expected_sha256)
 
 
 def run_bundle_inference(
@@ -241,6 +199,8 @@ def run_bundle_inference(
     paths: ServicePaths,
     bank_id: Optional[str] = None,
     channel: Optional[str] = None,
+    residual_uplift_table: Optional[Dict[Tuple[str, str], float]] = None,
+    include_pending: bool = False,
 ) -> pd.DataFrame:
     """Run independent end-to-end inference using the loaded bundle and raw CSV datasets."""
     cfg = bundle.get("config") or load_config(config_path=paths.config_path, project_root=paths.base_dir)
@@ -264,6 +224,7 @@ def run_bundle_inference(
     future_grid = build_future_grid(clean_hist, forecast_start=f_start, forecast_end=f_end, grain=grain)
     combined = pd.concat([clean_hist, future_grid], ignore_index=True)
 
+    enforce_as_of = bool(data_cfg.get("submission_enforce_as_of_time", False))
     full_feat, _ = build_feature_table(
         combined,
         banks=raw.banks,
@@ -272,7 +233,8 @@ def run_bundle_inference(
         cfg=cfg,
         forecast_origin=origin_ts,
         audit_log_df=raw.event_audit_log,
-        enforce_as_of_time=bool(data_cfg.get("submission_enforce_as_of_time", False)),
+        enforce_as_of_time=enforce_as_of,
+        include_pending=include_pending,
     )
     future_feat = full_feat.loc[full_feat["is_future"] == 1].copy()
     if bank_id is not None:
@@ -282,7 +244,25 @@ def run_bundle_inference(
     future_feat = future_feat.sort_values(["timestamp_hour", "bank_id", "channel"]).reset_index(drop=True)
 
     raw_preds = bundle["ensemble"].predict(future_feat)
-    cal_preds = bundle["calibrator"].apply(future_feat, raw_preds)
+    if residual_uplift_table:
+        raw_preds = apply_residual_event_uplift(
+            future_feat,
+            raw_preds,
+            declared_events=raw.declared_events,
+            uplift_table=residual_uplift_table,
+            isolation_mode=str(data_cfg.get("isolation_mode", "central_public_only")),
+            as_of_time=origin_ts if enforce_as_of else None,
+            include_pending=include_pending,
+            audit_log_df=raw.event_audit_log,
+        )
+    cal_preds = apply_ordered_raw_conformal_bounds(
+        bundle["calibrator"],
+        future_feat,
+        raw_preds,
+        calendar_events=raw.calendar_events,
+        as_of_time=origin_ts if enforce_as_of else None,
+        audit_log_df=raw.event_audit_log,
+    )
 
     return pd.DataFrame(
         {
@@ -418,19 +398,39 @@ class ForecastService:
         self._hist_by_key: Dict[Tuple[str, str], pd.DataFrame] = {}
         self._sub_by_key: Dict[Tuple[str, str], pd.DataFrame] = {}
         self.bundle: Optional[Dict[str, Any]] = None
+        self.active_champion_version_id: str = "v1.0.0-champion"
         self.forecast_source: str = "uninitialized"
         self.mode: str = "mock"
         self.load_errors: List[str] = []
         self.valid_combinations: set[Tuple[str, str]] = set(VALID_COMBINATIONS)
 
-    def initialize(self) -> None:
-        """Load historical observations, submission forecasts, and the saved model bundle."""
+    def _resolve_verified_bundle_path(self, monitoring_store: Optional[MonitoringStore]) -> Tuple[Path, Optional[str]]:
+        """Resolve active champion bundle & expected SHA-256 safely without modifying static default path."""
+        default_path = self.paths.bundle_path
+        if monitoring_store is None:
+            return default_path, None
+        reconcile_registry_and_pointer(monitoring_store)
+        champ = ensure_champion_seeded(
+            monitoring_store,
+            bundle_path=default_path if default_path.is_file() else None,
+        )
+        if champ is None:
+            return default_path, None
+        self.active_champion_version_id = str(champ["version_id"])
+        cand_path = Path(champ["artifact_path"]).resolve()
+        expected_sha = str(champ["artifact_checksum_sha256"])
+        verify_artifact_checksum(cand_path, expected_sha)
+        return cand_path, expected_sha
+
+    def initialize(self, monitoring_store: Optional[MonitoringStore] = None) -> None:
+        """Load historical observations, submission forecasts, and the checksum-verified champion bundle."""
         self.load_errors = []
         self.historical_df = None
         self.submission_df = None
         self._hist_by_key = {}
         self._sub_by_key = {}
         self.bundle = None
+        self.active_champion_version_id = "v1.0.0-champion"
 
         tx_path = self.paths.data_raw_dir / "transactions_hourly_train.csv"
         if tx_path.is_file():
@@ -452,9 +452,22 @@ class ForecastService:
             self.load_errors.append(f"Historical dataset missing: {tx_path}")
             logger.warning("Historical dataset not found at %s", tx_path)
 
+        cal_path = self.paths.data_raw_dir / "calendar_events.csv"
+        cal_df = pd.DataFrame()
+        if cal_path.is_file():
+            try:
+                cal_df = pd.read_csv(cal_path)
+                cal_df["start_datetime"] = pd.to_datetime(cal_df["start_datetime"])
+                cal_df["end_datetime"] = pd.to_datetime(cal_df["end_datetime"])
+            except Exception as exc:
+                logger.warning("Could not parse calendar_events.csv from %s: %s", cal_path, exc)
+                cal_df = pd.DataFrame()
+
         if self.paths.submission_path.is_file():
             try:
-                self.submission_df = _load_submission_frame(self.paths.submission_path)
+                sub = _load_submission_frame(self.paths.submission_path)
+                # Apply verified GUICHET closed/holiday zero mask and P10<=P50<=P90 ordering in memory
+                self.submission_df = apply_submission_postprocessing(sub, calendar_events=cal_df)
                 self._sub_by_key = {
                     (str(b), str(c)): grp.sort_values("timestamp_hour").reset_index(drop=True)
                     for (b, c), grp in self.submission_df.groupby(["bank_id", "channel"], observed=True)
@@ -471,20 +484,29 @@ class ForecastService:
             self.load_errors.append(f"Submission forecast CSV missing: {self.paths.submission_path}")
             logger.warning("Submission forecast CSV not found at %s", self.paths.submission_path)
 
-        if self.paths.bundle_path.is_file():
+        try:
+            bundle_to_load, expected_sha = self._resolve_verified_bundle_path(monitoring_store)
+        except Exception as exc:
+            bundle_to_load, expected_sha = self.paths.bundle_path, None
+            self.load_errors.append(f"Registry/checksum verification failed: {exc}")
+            logger.warning("Champion checksum verification failed: %s", exc)
+            bundle_to_load = Path("__checksum_failed__")
+
+        if bundle_to_load.is_file():
             try:
-                self.bundle = load_model_bundle(self.paths.bundle_path)
+                self.bundle = load_model_bundle(bundle_to_load, expected_sha256=expected_sha)
                 logger.info(
-                    "Loaded trained forecaster bundle from %s (models=%s).",
-                    self.paths.bundle_path,
+                    "Loaded trained forecaster bundle (%s) from %s (models=%s).",
+                    self.active_champion_version_id,
+                    bundle_to_load,
                     list(self.bundle["ensemble"].models.keys()),
                 )
             except Exception as exc:
-                self.load_errors.append(f"Failed loading model bundle ({self.paths.bundle_path}): {exc}")
-                logger.warning("Could not load model bundle from %s: %s", self.paths.bundle_path, exc)
-        else:
-            self.load_errors.append(f"Model bundle missing: {self.paths.bundle_path}")
-            logger.warning("Model bundle not found at %s", self.paths.bundle_path)
+                self.load_errors.append(f"Failed loading model bundle ({bundle_to_load}): {exc}")
+                logger.warning("Could not load model bundle from %s: %s", bundle_to_load, exc)
+        elif str(bundle_to_load) != "__checksum_failed__":
+            self.load_errors.append(f"Model bundle missing: {bundle_to_load}")
+            logger.warning("Model bundle not found at %s", bundle_to_load)
 
         if self.historical_df is not None and self.submission_df is not None:
             hist_combos = set(
@@ -651,22 +673,84 @@ class ForecastService:
         return _build_mock_prediction(b, c), "mock"
 
 
+def _capture_real_forecast_nonblocking(
+    store: Optional[MonitoringStore],
+    svc: ForecastService,
+    bank_id: str,
+    channel: str,
+    payload: PredictResponse,
+) -> None:
+    """Safely and idempotently persist served real forecasts without delaying or failing `/predict`."""
+    if store is None or not payload.forecast:
+        return
+    try:
+        first_t = pd.Timestamp(payload.forecast[0].time).tz_localize("Africa/Algiers")
+        # For precomputed static submission artifacts, record creation at batch origin (2026-10-31T23:00:00+01:00);
+        # otherwise use wall-clock UTC creation time strictly if earlier than target window.
+        if svc.forecast_source == "submission_nov_2026.csv":
+            created_ts = first_t - pd.Timedelta(hours=1)
+        else:
+            now_utc = pd.Timestamp.now(tz="UTC")
+            created_ts = now_utc.tz_convert("Africa/Algiers")
+            if created_ts >= first_t:
+                return
+        origin_ts = first_t - pd.Timedelta(hours=1)
+        rows = []
+        for pt in payload.forecast:
+            t_loc = pd.Timestamp(pt.time).tz_localize("Africa/Algiers")
+            horizon_h = max(1, int((t_loc - origin_ts).total_seconds() // 3600))
+            rows.append(
+                {
+                    "created_at": created_ts.isoformat(),
+                    "origin_timestamp": origin_ts.isoformat(),
+                    "target_timestamp": t_loc.isoformat(),
+                    "bank_id": bank_id,
+                    "channel": channel,
+                    "horizon_hours": horizon_h,
+                    "tx_count_pred": float(pt.volume),
+                    "tx_count_p10": float(pt.lower_bound),
+                    "tx_count_p50": float(pt.volume),
+                    "tx_count_p90": float(pt.upper_bound),
+                }
+            )
+        ingest_forecasts_dataframe(
+            store,
+            pd.DataFrame(rows),
+            model_version=svc.active_champion_version_id,
+            source_type="real",
+            actor="predict_auto_capture",
+        )
+    except Exception as exc:
+        logger.warning("Non-fatal forecast auto-capture failed for (%s, %s): %s", bank_id, channel, exc)
+
+
 def create_app(
     service: Optional[ForecastService] = None,
     allow_mock_fallback: Optional[bool] = None,
+    monitoring_store: Optional[MonitoringStore] = None,
+    security_config: Optional[SecurityConfig] = None,
+    auto_capture_forecasts: Optional[bool] = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
     if allow_mock_fallback is None:
         env_flag = os.environ.get("FORECAST_ALLOW_MOCK_FALLBACK", "true").strip().lower()
         allow_mock_fallback = env_flag not in ("0", "false", "no")
+    if auto_capture_forecasts is None:
+        cap_flag = os.environ.get("FORECAST_AUTO_CAPTURE", "true").strip().lower()
+        auto_capture_forecasts = cap_flag not in ("0", "false", "no")
 
     svc = service or ForecastService(allow_mock_fallback=allow_mock_fallback)
+    mon_store = monitoring_store or MonitoringStore(resolve_monitoring_paths(backend_dir=svc.paths.base_dir))
+    sec_cfg = security_config or SecurityConfig.from_env(allowlisted_ingestion_dir=mon_store.paths.ingestion_dir)
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         if svc.forecast_source == "uninitialized":
-            svc.initialize()
+            svc.initialize(monitoring_store=mon_store)
         application.state.forecast_service = svc
+        application.state.monitoring_store = mon_store
+        application.state.monitoring_security = sec_cfg
+        application.state.auto_capture_forecasts = bool(auto_capture_forecasts)
         yield
 
     application = FastAPI(
@@ -678,11 +762,15 @@ def create_app(
     application.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:3000"],
-        allow_credentials=True,
-        allow_methods=["GET", "OPTIONS"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["*"],
         expose_headers=["X-Forecast-Mode"],
     )
+
+    from app.monitoring_routes import create_monitoring_router
+
+    application.include_router(create_monitoring_router(mon_store, security_config=sec_cfg))
 
     @application.get("/predict", response_model=PredictResponse)
     def predict(
@@ -693,6 +781,14 @@ def create_app(
         active_svc: ForecastService = application.state.forecast_service
         payload, mode = active_svc.predict(bank_id=bank_id, channel=channel)
         response.headers["X-Forecast-Mode"] = mode
+        if mode == "real" and getattr(application.state, "auto_capture_forecasts", False):
+            _capture_real_forecast_nonblocking(
+                getattr(application.state, "monitoring_store", None),
+                active_svc,
+                bank_id.strip(),
+                channel.strip(),
+                payload,
+            )
         return payload
 
     return application

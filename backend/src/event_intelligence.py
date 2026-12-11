@@ -115,7 +115,7 @@ def filter_declared_events_for_scope(
     isolation_mode: str = "central_public_only",
     viewer_bank_id: Optional[str] = None,
     as_of_time: Optional[pd.Timestamp] = None,
-    include_pending: bool = True,
+    include_pending: bool = False,
     audit_log_df: Optional[pd.DataFrame] = None,
 ) -> pd.DataFrame:
     """Enforce multi-bank visibility isolation and point-in-time governance rules."""
@@ -154,8 +154,9 @@ def filter_calendar_events_as_of(
     calendar_events: pd.DataFrame,
     as_of_time: Optional[pd.Timestamp] = None,
     audit_log_df: Optional[pd.DataFrame] = None,
+    exclude_propose: bool = True,
 ) -> pd.DataFrame:
-    """Reconstruct calendar events as of `as_of_time` using audit log if available."""
+    """Reconstruct calendar events as of `as_of_time` and exclude `proposé` entries by default."""
     df = reconstruct_events_as_of(
         calendar_events,
         audit_log_df=audit_log_df,
@@ -165,7 +166,12 @@ def filter_calendar_events_as_of(
     )
     if df.empty:
         return df
-    df["confidence_level"] = pd.to_numeric(df["confidence_level"], errors="coerce").fillna(0.85)
+    if exclude_propose and "validation_status" in df.columns:
+        df = df.loc[df["validation_status"].astype(str).isin(["confirmé", "estimé"])].copy()
+    if "confidence_level" in df.columns:
+        df["confidence_level"] = pd.to_numeric(df["confidence_level"], errors="coerce").fillna(0.85)
+    else:
+        df["confidence_level"] = 0.85
     return df.reset_index(drop=True)
 
 
@@ -178,6 +184,8 @@ def build_event_feature_grid(
     viewer_bank_id: Optional[str] = None,
     as_of_time: Optional[pd.Timestamp] = None,
     audit_log_df: Optional[pd.DataFrame] = None,
+    include_pending: bool = False,
+    exclude_propose: bool = True,
 ) -> pd.DataFrame:
     """Build vectorized event intelligence features on `(timestamp_hour, bank_id, channel)`."""
     ts_index = pd.DatetimeIndex(pd.Series(timestamps).drop_duplicates().sort_values())
@@ -193,14 +201,17 @@ def build_event_feature_grid(
     ch_to_idx = {c: i for i, c in enumerate(channels)}
 
     cal_df = filter_calendar_events_as_of(
-        calendar_events, as_of_time=as_of_time, audit_log_df=audit_log_df
+        calendar_events,
+        as_of_time=as_of_time,
+        audit_log_df=audit_log_df,
+        exclude_propose=exclude_propose,
     )
     dec_df = filter_declared_events_for_scope(
         declared_events,
         isolation_mode=isolation_mode,
         viewer_bank_id=viewer_bank_id,
         as_of_time=as_of_time,
-        include_pending=True,
+        include_pending=include_pending,
         audit_log_df=audit_log_df,
     )
 
@@ -352,6 +363,8 @@ def describe_active_events_for_rows(
     viewer_bank_id: Optional[str] = None,
     as_of_time: Optional[pd.Timestamp] = None,
     audit_log_df: Optional[pd.DataFrame] = None,
+    include_pending: bool = False,
+    exclude_propose: bool = True,
 ) -> List[str]:
     """Return human-readable event driver strings for alert rows (using hour-floored bounds)."""
     if rows.empty:
@@ -359,14 +372,17 @@ def describe_active_events_for_rows(
 
     bank_regions = dict(zip(banks["bank_id"].astype(str), banks["primary_regions"].astype(str)))
     cal_df = filter_calendar_events_as_of(
-        calendar_events, as_of_time=as_of_time, audit_log_df=audit_log_df
+        calendar_events,
+        as_of_time=as_of_time,
+        audit_log_df=audit_log_df,
+        exclude_propose=exclude_propose,
     )
     dec_df = filter_declared_events_for_scope(
         declared_events,
         isolation_mode=isolation_mode,
         viewer_bank_id=viewer_bank_id,
         as_of_time=as_of_time,
-        include_pending=True,
+        include_pending=include_pending,
         audit_log_df=audit_log_df,
     )
 
@@ -399,3 +415,152 @@ def describe_active_events_for_rows(
 
         descriptions.append(" ; ".join(drivers) if drivers else "Saisonnalité / tendance horaire")
     return descriptions
+
+
+def fit_residual_event_uplift(
+    oof_history_df: pd.DataFrame,
+    declared_events: pd.DataFrame,
+    origin_ts: pd.Timestamp,
+    pred_col: str = "pred_lightgbm",
+    audit_log_df: Optional[pd.DataFrame] = None,
+    min_occurrences: int = 2,
+) -> Dict[tuple[str, str], float]:
+    """Fit shrunk log-space residual uplift strictly on < origin_ts OOF model residuals.
+
+    Never fits against raw non-event baselines (which would double-count LightGBM's own `dec_*`
+    features). Returns `{}` when no `(event_type, channel)` has >= `min_occurrences` occurrences.
+    """
+    if oof_history_df.empty:
+        return {}
+
+    hist = oof_history_df.copy()
+    ts = pd.to_datetime(hist["timestamp_hour"])
+    hist = hist.loc[
+        (ts < origin_ts)
+        & (hist["is_missing_raw"] == 0)
+        & hist["tx_count"].notna()
+        & hist[pred_col].notna()
+    ].copy()
+    if hist.empty:
+        return {}
+    hist["_ts"] = pd.to_datetime(hist["timestamp_hour"])
+    hist["_hour"] = hist["_ts"].dt.hour
+
+    dec_pub = filter_declared_events_for_scope(
+        declared_events,
+        isolation_mode="central_public_only",
+        as_of_time=origin_ts,
+        include_pending=False,
+        audit_log_df=audit_log_df,
+    )
+    dec_pub = dec_pub.loc[dec_pub["start_datetime"] < origin_ts].copy()
+    if dec_pub.empty:
+        return {}
+
+    occ_rows: List[Dict[str, Any]] = []
+    for er in dec_pub.itertuples(index=False):
+        s_fl = pd.Timestamp(er.start_datetime).floor("1h")
+        e_fl = min(pd.Timestamp(er.end_datetime).floor("1h"), origin_ts - pd.Timedelta(hours=1))
+        chs = [x.strip() for x in str(er.channels_concerned).split(",") if x.strip()]
+        etype = str(er.event_type).strip()
+        for ch in chs:
+            sub = hist.loc[
+                (hist["bank_id"].astype(str) == str(er.bank_id))
+                & (hist["channel"].astype(str) == ch)
+                & (hist["_ts"] >= s_fl)
+                & (hist["_ts"] <= e_fl)
+            ]
+            if etype != "maintenance ou incident planifié":
+                sub = sub.loc[(sub["_hour"] >= 8) & (sub["tx_count"] >= 5)]
+            if not sub.empty:
+                r_med = float(
+                    np.median(
+                        np.log1p(np.maximum(0.0, sub["tx_count"].to_numpy(dtype=np.float64)))
+                        - np.log1p(np.maximum(0.0, sub[pred_col].to_numpy(dtype=np.float64)))
+                    )
+                )
+                occ_rows.append({"event_type": etype, "channel": ch, "u": r_med})
+
+    if not occ_rows:
+        return {}
+
+    odf = pd.DataFrame(occ_rows)
+    type_counts = odf.groupby("event_type")["u"].count().to_dict()
+    type_prior = odf.groupby("event_type")["u"].mean().to_dict()
+    table: Dict[tuple[str, str], float] = {}
+    for (etype, ch), grp in odf.groupby(["event_type", "channel"]):
+        if len(grp) < min_occurrences:
+            continue
+        prior = float(type_prior[etype]) if type_counts.get(etype, 0) >= min_occurrences else 0.0
+        table[(str(etype), str(ch))] = float((grp["u"].sum() + 2.0 * prior) / (len(grp) + 2.0))
+    return table
+
+
+def apply_residual_event_uplift(
+    context_df: pd.DataFrame,
+    preds_df: pd.DataFrame,
+    declared_events: pd.DataFrame,
+    uplift_table: Dict[tuple[str, str], float],
+    isolation_mode: str = "central_public_only",
+    viewer_bank_id: Optional[str] = None,
+    as_of_time: Optional[pd.Timestamp] = None,
+    include_pending: bool = False,
+    audit_log_df: Optional[pd.DataFrame] = None,
+) -> pd.DataFrame:
+    """Apply residual-only event uplift; returns an exact no-op copy when `uplift_table` is empty."""
+    out = preds_df.copy()
+    if not uplift_table:
+        return out
+
+    dec = filter_declared_events_for_scope(
+        declared_events,
+        isolation_mode=isolation_mode,
+        viewer_bank_id=viewer_bank_id,
+        as_of_time=as_of_time,
+        include_pending=include_pending,
+        audit_log_df=audit_log_df,
+    )
+    if dec.empty:
+        return out
+
+    ts = pd.to_datetime(context_df["timestamp_hour"])
+    banks = context_df["bank_id"].astype(str).to_numpy()
+    chans = context_df["channel"].astype(str).to_numpy()
+    adj = np.zeros(len(context_df), dtype=np.float64)
+
+    for er in dec.itertuples(index=False):
+        s_fl = pd.Timestamp(er.start_datetime).floor("1h")
+        e_fl = pd.Timestamp(er.end_datetime).floor("1h")
+        chs = [x.strip() for x in str(er.channels_concerned).split(",") if x.strip()]
+        etype = str(er.event_type).strip()
+        for ch in chs:
+            u = uplift_table.get((etype, ch), 0.0)
+            if u != 0.0:
+                m = (banks == str(er.bank_id)) & (chans == ch) & (ts >= s_fl).to_numpy() & (ts <= e_fl).to_numpy()
+                adj[m] += u
+
+    nonzero_adj = adj != 0.0
+    if not np.any(nonzero_adj):
+        return out
+
+    tx_old = out["tx_count_pred"].to_numpy(dtype=np.float64)
+    tx_new = tx_old.copy()
+    tx_new[nonzero_adj] = np.maximum(
+        0.0,
+        np.expm1(np.clip(np.log1p(np.maximum(0.0, tx_old[nonzero_adj])) + adj[nonzero_adj], 0.0, 16.0)),
+    )
+    out["tx_count_pred"] = tx_new
+
+    if "approved_count_pred" in out.columns and "declined_count_pred" in out.columns:
+        app_ratio = np.where(
+            tx_old > 0,
+            np.clip(out["approved_count_pred"].to_numpy(dtype=np.float64) / np.maximum(tx_old, 1e-9), 0.0, 1.0),
+            0.95,
+        )
+        out["approved_count_pred"] = np.where(nonzero_adj, tx_new * app_ratio, out["approved_count_pred"].to_numpy())
+        out["declined_count_pred"] = np.where(
+            nonzero_adj,
+            np.maximum(0.0, tx_new - out["approved_count_pred"].to_numpy()),
+            out["declined_count_pred"].to_numpy(),
+        )
+    return out

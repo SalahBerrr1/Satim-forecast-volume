@@ -13,10 +13,12 @@ import pandas as pd
 
 from .config import ProjectPaths
 from .evaluation import build_model_factory
+from .event_intelligence import apply_residual_event_uplift
 from .explainability import save_explainability_report, summarize_feature_importance
 from .feature_engineering import build_feature_table
 from .models import BaseForecaster, EnsembleForecaster
 from .peak_detection import generate_volume_peak_alerts
+from .postprocessing import apply_ordered_raw_conformal_bounds
 from .preprocessing import RawDatasets, attach_outage_and_peak_flags, build_future_grid, get_row_key
 from .uncertainty import ConformalIntervalCalibrator
 
@@ -84,6 +86,8 @@ def generate_november_2026_submission(
     ensemble_weights: Optional[Dict[str, float]] = None,
     oof_y_df: Optional[pd.DataFrame] = None,
     oof_best_preds: Optional[pd.DataFrame] = None,
+    residual_uplift_table: Optional[Dict[tuple[str, str], float]] = None,
+    include_pending: bool = False,
 ) -> Dict[str, Any]:
     """Train final models on full 22-month history and produce Nov 2026 forecasts & alerts."""
     paths.ensure_output_dirs()
@@ -114,6 +118,7 @@ def generate_november_2026_submission(
         forecast_origin=origin_ts,
         audit_log_df=raw.event_audit_log,
         enforce_as_of_time=sub_enforce_as_of,
+        include_pending=include_pending,
     )
 
     train_feat = full_feat.loc[full_feat["is_future"] == 0].reset_index(drop=True)
@@ -144,12 +149,30 @@ def generate_november_2026_submission(
         random_seed=int(cfg.get("project", {}).get("random_seed", 42)),
     )
     raw_preds = final_ensemble.predict(future_feat)
+    if residual_uplift_table:
+        raw_preds = apply_residual_event_uplift(
+            future_feat,
+            raw_preds,
+            declared_events=raw.declared_events,
+            uplift_table=residual_uplift_table,
+            isolation_mode=data_cfg.get("isolation_mode", "central_public_only"),
+            as_of_time=origin_ts if sub_enforce_as_of else None,
+            include_pending=include_pending,
+            audit_log_df=raw.event_audit_log,
+        )
 
-    # Calibrate strictly on historical OOF residuals from walk-forward backtesting
+    # Calibrate strictly on historical OOF residuals and enforce GUICHET mask + P10<=P50<=P90
     alpha = float(cfg.get("uncertainty", {}).get("conformal_alpha", 0.20))
     calibrator = ConformalIntervalCalibrator(alpha=alpha)
     calibrator.fit(oof_y_df, oof_best_preds)
-    cal_preds = calibrator.apply(future_feat, raw_preds)
+    cal_preds = apply_ordered_raw_conformal_bounds(
+        calibrator,
+        future_feat,
+        raw_preds,
+        calendar_events=raw.calendar_events,
+        as_of_time=origin_ts if sub_enforce_as_of else None,
+        audit_log_df=raw.event_audit_log,
+    )
 
     sub_data: Dict[str, Any] = {
         "timestamp_hour": future_feat["timestamp_hour"].dt.strftime("%Y-%m-%dT%H:%M:%S+01:00"),

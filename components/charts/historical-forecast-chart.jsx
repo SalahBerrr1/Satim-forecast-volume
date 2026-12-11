@@ -35,17 +35,11 @@ const monthDayFmt = new Intl.DateTimeFormat("en-US", {
   day: "2-digit",
 })
 
-const monthYearFmt = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  year: "numeric",
-})
-
 function formatTickByHorizon(rawValue, horizon) {
   if (!rawValue) return ""
   const parsed = new Date(rawValue)
   if (Number.isNaN(parsed.getTime())) return String(rawValue)
-  if (horizon === "24h") return hourMinFmt.format(parsed)
-  if (horizon === "1y") return monthYearFmt.format(parsed)
+  if (horizon === "1h" || horizon === "24h") return hourMinFmt.format(parsed)
   return monthDayFmt.format(parsed)
 }
 

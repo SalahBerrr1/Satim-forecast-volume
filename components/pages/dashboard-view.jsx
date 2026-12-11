@@ -65,10 +65,15 @@ import { Slider } from "@/components/ui/slider"
 const numberFormatter = new Intl.NumberFormat("en-US")
 
 const HORIZON_LIMITS = {
+  "1h": 1,
   "24h": 24,
   "7d": 168,
-  "30d": 720,
-  "1y": 720,
+}
+
+const HORIZON_LABELS = {
+  "1h": "Next 1 Hour",
+  "24h": "Next 24 Hours",
+  "7d": "Next 7 Days",
 }
 
 export function DashboardView() {
@@ -402,19 +407,24 @@ export function DashboardView() {
             <List className="size-3.5" />
             Forecast Details
           </Button>
-          <Select value={selectedHorizon} onValueChange={setSelectedHorizon}>
+          <Select
+            items={HORIZON_LABELS}
+            value={selectedHorizon}
+            onValueChange={setSelectedHorizon}
+          >
             <SelectTrigger
               size="sm"
               className="w-[155px]"
               aria-label="Forecast Horizon"
             >
-              <SelectValue placeholder="Forecast Horizon" />
+              <SelectValue placeholder="Forecast Horizon">
+                {HORIZON_LABELS[selectedHorizon] || "Next 24 Hours"}
+              </SelectValue>
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="1h">Next 1 Hour</SelectItem>
               <SelectItem value="24h">Next 24 Hours</SelectItem>
               <SelectItem value="7d">Next 7 Days</SelectItem>
-              <SelectItem value="30d">Next 30 Days</SelectItem>
-              <SelectItem value="1y">Next 12 Months</SelectItem>
             </SelectContent>
           </Select>
           {isForecastMode && !isComputingForecast ? (

@@ -53,7 +53,7 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
 
   const [openGroups, setOpenGroups] = React.useState({
     operations: true,
-    analytics: true,
+    insights: true,
     administration: true,
   })
 
@@ -132,7 +132,7 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
         {hasRole(TOP_DIRECT_ITEM.allowedRoles) &&
           renderNavLink(TOP_DIRECT_ITEM, false)}
 
-        {/* 2–4. Collapsible Groups (Operations, Analytics, Administration) */}
+        {/* 2–4. Collapsible Groups (Operations, Insights, Administration) */}
         {visibleGroups.map((group) => {
           if (collapsed) {
             return (

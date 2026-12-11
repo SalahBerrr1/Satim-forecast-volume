@@ -63,7 +63,7 @@ const INITIAL_APPROVALS = [
   },
 ]
 
-const ALLOWED_APPROVAL_ROLES = ["Central Admin", "Bank Admin"]
+const ALLOWED_APPROVAL_ROLES = ["bank_admin"]
 
 export function ApprovalsView() {
   const { role, roleConfig, hasRole } = useRole()

@@ -83,11 +83,10 @@ function DonutPanel({ title, dotClass, data, unitLabel, fullWidth = false }) {
               outerRadius="78%"
               paddingAngle={3}
               strokeWidth={0}
-              isAnimationActive={true}
-              animationDuration={600}
+              isAnimationActive={false}
             >
               {data.map((entry) => (
-                <Cell key={entry.name} fill={entry.color} />
+                <Cell key={entry.name} fill={entry.color} fillOpacity={1} />
               ))}
             </Pie>
           </PieChart>
@@ -159,9 +158,9 @@ export function EventImpactDonutChart({
             fullWidth={!isForecastMode}
           />
 
-          {/* Forecast Donut: Splits grid into 2 columns and fades in when isForecastMode is true */}
+          {/* Forecast Donut: Splits grid into 2 columns when isForecastMode is true */}
           {isForecastMode && (
-            <div className="animate-in fade-in duration-500">
+            <div className="opacity-100">
               <DonutPanel
                 title="Forecasted Impact"
                 dotClass="bg-orange-500"

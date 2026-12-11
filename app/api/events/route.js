@@ -12,40 +12,77 @@ export async function GET() {
     return NextResponse.json(data)
 }
 
-// POST: Create a new event
 export async function POST(request) {
-    const supabase = await createClient()
-    const body = await request.json()
+    const supabase = await createClient();
+    const body = await request.json();
+
+    // 1. Get the REAL logged-in user
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // 2. Get their REAL bank_id from their profile
+    const { data: profile } = await supabase
+        .from('profiles')
+        .select('bank_id, role')
+        .eq('id', user.id)
+        .single();
+
+    // If a Central Admin creates an event, bank_id should be null (Global Event)
+    // If a Bank User creates an event, it uses their real bank_id
+    const realBankId = profile?.role === 'central_admin' ? null : profile?.bank_id;
 
     const newEvent = {
         ...body,
         impact: body.impact ? body.impact.toLowerCase() : 'medium',
-        status: body.status ?? 'pending',
-        bank_id: 'bank_id' in body ? body.bank_id : '11111111-1111-1111-1111-111111111111',
-        created_by: 'b3a39161-e414-4089-97f5-00cb0a0ae01b'
-    }
+        status: profile?.role === 'central_admin' ? 'approved' : 'pending', // Admin events are auto-approved
+        bank_id: realBankId,
+        created_by: user.id // REAL User ID
+    };
 
-    // 1. Try to insert the event
+    // 3. Insert the event
     const { data, error } = await supabase
         .from('events')
         .insert([newEvent])
-        .select()
+        .select();
 
-    // 2. If the event failed, stop here and return the error
     if (error) {
         console.error("Database Error:", error);
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    // 3. If the event succeeded, check if we need to create an alert
+    // 4. If High Impact, create the alert AND trigger Make.com
     if (newEvent.impact === 'high') {
+        const alertMessage = `Expected Volume Peak due to: ${newEvent.title}`;
+
         await supabase.from('alerts').insert([{
-            message: `Expected Volume Peak due to: ${newEvent.title}`,
+            message: alertMessage,
             severity: 'high',
-            bank_id: newEvent.bank_id
+            bank_id: realBankId, // Real Bank ID
+            is_acknowledged: false
         }]);
+
+        // Trigger Make.com Webhook
+        if (process.env.MAKE_WEBHOOK_URL) {
+            try {
+                await fetch(process.env.MAKE_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: alertMessage,
+                        severity: 'high',
+                        event_title: newEvent.title,
+                        predicted_volume: 2500
+                    }),
+                });
+                console.log('✅ Make.com webhook triggered successfully!');
+            } catch (webhookError) {
+                console.error('❌ Failed to trigger Make.com webhook:', webhookError);
+            }
+        }
     }
 
-    // 4. Return the successful event data
-    return NextResponse.json(data, { status: 201 })
+    return NextResponse.json(data, { status: 201 });
 }

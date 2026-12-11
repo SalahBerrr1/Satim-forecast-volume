@@ -17,60 +17,23 @@ export async function GET() {
 }
 
 
+// POST: Create a new alert
 export async function POST(request) {
     const supabase = await createClient();
     const body = await request.json();
 
-    const newEvent = {
+    const newAlert = {
         ...body,
-        impact: body.impact ? body.impact.toLowerCase() : 'medium',
-        status: 'pending',
-        bank_id: '11111111-1111-1111-1111-111111111111',
-        created_by: 'b3a39161-e414-4089-97f5-00cb0a0ae01b'
+        is_acknowledged: false,
     };
 
-    // 1. Insert the event
     const { data, error } = await supabase
-        .from('events')
-        .insert([newEvent])
+        .from('alerts')
+        .insert([newAlert])
         .select();
 
     if (error) {
-        console.error("Database Error:", error);
         return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    // 2. If High Impact, create the alert AND trigger Make.com
-    if (newEvent.impact === 'high') {
-        const alertMessage = `Expected Volume Peak due to: ${newEvent.title}`;
-
-        // Insert alert into Supabase
-        await supabase.from('alerts').insert([{
-            message: alertMessage,
-            severity: 'high',
-            bank_id: newEvent.bank_id,
-            is_acknowledged: false
-        }]);
-
-        // --- NEW: Trigger Make.com Webhook ---
-        if (process.env.MAKE_WEBHOOK_URL) {
-            try {
-                await fetch(process.env.MAKE_WEBHOOK_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        message: alertMessage,
-                        severity: 'high',
-                        event_title: newEvent.title,
-                        predicted_volume: 2500 // You can pass a real volume if you have it here
-                    }),
-                });
-                console.log('✅ Make.com webhook triggered successfully!');
-            } catch (webhookError) {
-                console.error('❌ Failed to trigger Make.com webhook:', webhookError);
-            }
-        }
-        // --- END NEW ---
     }
 
     return NextResponse.json(data, { status: 201 });

@@ -207,7 +207,7 @@ export function AiCopilotBanner({
   }, [action, peakVolume, averageVolume, eventName])
 
   return (
-    <Card className="overflow-hidden border border-primary/25 bg-gradient-to-r from-primary/10 via-background to-background shadow-md animate-in fade-in duration-300">
+    <Card className="overflow-hidden border border-primary/25 bg-gradient-to-r from-primary/10 via-background to-background shadow-md">
       <CardHeader className="pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">

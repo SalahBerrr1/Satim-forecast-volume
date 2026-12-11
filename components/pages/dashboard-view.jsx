@@ -220,14 +220,54 @@ export function DashboardView() {
     if (isExportingReport) return
     setIsExportingReport(true)
 
+    const rootEl = document.documentElement
+    const wasDark = rootEl.classList.contains("dark")
+
+    // Track temporary DOM mutations so we always restore them cleanly in finally
+    const savedStyles = []
+    const saveAndApplyStyle = (el, applyFn) => {
+      if (!el) return
+      savedStyles.push({
+        el,
+        cssText: el.style.cssText,
+        className: el.className,
+      })
+      applyFn(el)
+    }
+
     try {
       const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
         import("html2canvas-pro"),
         import("jspdf"),
       ])
 
-      const isDark = document.documentElement.classList.contains("dark")
-      const bgHex = isDark ? "#09090b" : "#ffffff"
+      const waitForPaint = (ms = 500) =>
+        new Promise((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              setTimeout(resolve, ms)
+            })
+          })
+        })
+
+      const disableCloneAnimations = (clonedDoc, rootId) => {
+        const clonedRoot = clonedDoc.getElementById(rootId)
+        if (!clonedRoot) return null
+        clonedRoot.style.animation = "none"
+        clonedRoot.style.transition = "none"
+        clonedRoot.style.opacity = "1"
+        clonedRoot.querySelectorAll("*").forEach((node) => {
+          if (!(node instanceof clonedDoc.defaultView.HTMLElement)) return
+          node.style.animation = "none"
+          node.style.transition = "none"
+        })
+        return clonedRoot
+      }
+
+      // 1. Temporarily enter Print Mode (Light Mode) so all shadcn/Tailwind tokens render high-contrast dark text on white
+      if (wasDark) {
+        rootEl.classList.remove("dark")
+      }
 
       const pdf = new jsPDF({
         orientation: "landscape",
@@ -241,15 +281,6 @@ export function DashboardView() {
       const marginX = (pageWidth - targetWidth) / 2
       const bottomMargin = 10
 
-      const paintPageBackground = () => {
-        if (isDark) {
-          pdf.setFillColor(9, 9, 11)
-          pdf.rect(0, 0, pageWidth, pageHeight, "F")
-        }
-      }
-
-      paintPageBackground()
-
       const todayIso = new Date().toISOString().split("T")[0]
       const generatedLabel = new Date().toLocaleDateString("en-US", {
         year: "numeric",
@@ -258,15 +289,11 @@ export function DashboardView() {
       })
 
       pdf.setFontSize(16)
-      pdf.setTextColor(isDark ? 248 : 15, isDark ? 250 : 23, isDark ? 252 : 42)
+      pdf.setTextColor(15, 23, 42)
       pdf.text(`SATIM Operations Report - ${generatedLabel}`, marginX, 15)
 
       pdf.setFontSize(9.5)
-      pdf.setTextColor(
-        isDark ? 161 : 100,
-        isDark ? 161 : 116,
-        isDark ? 170 : 139
-      )
+      pdf.setTextColor(71, 85, 105)
       pdf.text(
         `${roleConfig.institution} (${roleConfig.label})  |  Mode: ${isForecastMode ? "Anticipative Forecast" : "Historical"}  |  Horizon: ${HORIZON_LABELS[selectedHorizon] || selectedHorizon}`,
         marginX,
@@ -275,30 +302,12 @@ export function DashboardView() {
 
       let cursorY = 28
 
-      const sections = [
-        { id: "pdf-kpis", title: "Key Performance Indicators" },
-        { id: "pdf-copilot", title: "AI Copilot Analysis" },
-        { id: "pdf-main-chart", title: "Historical vs Forecast Volume" },
-        {
-          id: "pdf-secondary-charts",
-          title: "Secondary Analytics & Operational Health",
-        },
-      ]
-
-      for (const section of sections) {
-        const el = document.getElementById(section.id)
-        if (!el) continue
-
-        const canvas = await html2canvas(el, {
-          backgroundColor: bgHex,
-          scale: 2,
-          useCORS: true,
-        })
-
+      const appendCanvasToPdf = (canvas, title) => {
         const imgData = canvas.toDataURL("image/png")
         const headingHeight = 7
         const maxDrawableHeight = pageHeight - 26
 
+        // Preserve exact aspect ratio so images span full width without stretching
         let drawWidth = targetWidth
         let drawHeight = (canvas.height * drawWidth) / canvas.width
         if (drawHeight > maxDrawableHeight) {
@@ -308,22 +317,134 @@ export function DashboardView() {
 
         if (cursorY + headingHeight + drawHeight > pageHeight - bottomMargin) {
           pdf.addPage()
-          paintPageBackground()
           cursorY = 14
         }
 
         pdf.setFontSize(11.5)
-        pdf.setTextColor(
-          isDark ? 228 : 30,
-          isDark ? 228 : 41,
-          isDark ? 231 : 59
-        )
-        pdf.text(section.title, marginX, cursorY)
+        pdf.setTextColor(15, 23, 42)
+        pdf.text(title, marginX, cursorY)
         cursorY += headingHeight - 2
 
         const offsetX = marginX + (targetWidth - drawWidth) / 2
         pdf.addImage(imgData, "PNG", offsetX, cursorY, drawWidth, drawHeight)
         cursorY += drawHeight + 8
+      }
+
+      // 2. Capture KPI Grid
+      const kpiEl = document.getElementById("pdf-kpis")
+      if (kpiEl) {
+        saveAndApplyStyle(kpiEl, (el) => {
+          el.style.width = "1200px"
+          el.style.maxWidth = "1200px"
+          el.style.backgroundColor = "#ffffff"
+          el.style.color = "#000000"
+        })
+        await waitForPaint(500)
+        const canvas = await html2canvas(kpiEl, {
+          backgroundColor: "#ffffff",
+          scale: 2,
+          logging: false,
+          useCORS: true,
+          onclone: (clonedDoc) => {
+            disableCloneAnimations(clonedDoc, "pdf-kpis")
+          },
+        })
+        appendCanvasToPdf(canvas, "Key Performance Indicators")
+      }
+
+      // 3. Capture AI Copilot Card with forced solid white/black and 800ms paint settle
+      const copilotEl = document.getElementById("pdf-copilot")
+      if (copilotEl) {
+        saveAndApplyStyle(copilotEl, (el) => {
+          el.style.width = "1200px"
+          el.style.maxWidth = "1200px"
+          el.style.backgroundColor = "#ffffff"
+          el.style.color = "#000000"
+          el.style.backgroundImage = "none"
+        })
+        await waitForPaint(800)
+        const canvas = await html2canvas(copilotEl, {
+          backgroundColor: "#ffffff",
+          scale: 2,
+          logging: false,
+          useCORS: true,
+          onclone: (clonedDoc) => {
+            const clonedRoot = disableCloneAnimations(clonedDoc, "pdf-copilot")
+            if (!clonedRoot) return
+            clonedRoot.style.backgroundColor = "#ffffff"
+            clonedRoot.style.color = "#000000"
+            clonedRoot.style.backgroundImage = "none"
+            clonedRoot.querySelectorAll("*").forEach((node) => {
+              if (!(node instanceof clonedDoc.defaultView.HTMLElement)) return
+              node.style.backgroundImage = "none"
+              node.style.opacity = "1"
+            })
+          },
+        })
+        appendCanvasToPdf(canvas, "AI Copilot Analysis")
+      }
+
+      // 4. Capture Main Historical vs Forecast Chart at fixed 1200px width
+      const mainChartEl = document.getElementById("pdf-main-chart")
+      if (mainChartEl) {
+        saveAndApplyStyle(mainChartEl, (el) => {
+          el.style.width = "1200px"
+          el.style.maxWidth = "1200px"
+          el.style.height = "auto"
+          el.style.overflow = "visible"
+          el.style.backgroundColor = "#ffffff"
+          el.style.color = "#000000"
+        })
+        await waitForPaint(500)
+        const canvas = await html2canvas(mainChartEl, {
+          backgroundColor: "#ffffff",
+          scale: 2,
+          logging: false,
+          useCORS: true,
+          onclone: (clonedDoc) => {
+            disableCloneAnimations(clonedDoc, "pdf-main-chart")
+          },
+        })
+        appendCanvasToPdf(canvas, "Historical vs Forecast Volume")
+      }
+
+      // 5. Capture Secondary Charts stacked at fixed 1200px width, one chart at a time
+      const secondaryContainer = document.getElementById("pdf-secondary-charts")
+      if (secondaryContainer) {
+        saveAndApplyStyle(secondaryContainer, (el) => {
+          el.className = "mt-6 flex flex-col gap-6"
+          el.style.width = "1200px"
+          el.style.maxWidth = "1200px"
+          el.style.height = "auto"
+          el.style.overflow = "visible"
+          el.style.backgroundColor = "#ffffff"
+          el.style.color = "#000000"
+        })
+
+        // Wait for paint + Recharts ResponsiveContainer to recalculate SVG widths at 1200px
+        await waitForPaint(500)
+
+        const secondaryCharts = [
+          { id: "pdf-chart-event-impact", title: "Events by Category" },
+          { id: "pdf-chart-alerts", title: "Alerts Triggered & Predicted" },
+          { id: "pdf-chart-bank-volume", title: "Volume by Bank" },
+          { id: "pdf-chart-heatmap", title: "Historical Hourly Density" },
+        ]
+
+        for (const chart of secondaryCharts) {
+          const chartEl = document.getElementById(chart.id)
+          if (!chartEl) continue
+          const canvas = await html2canvas(chartEl, {
+            backgroundColor: "#ffffff",
+            scale: 2,
+            logging: false,
+            useCORS: true,
+            onclone: (clonedDoc) => {
+              disableCloneAnimations(clonedDoc, chart.id)
+            },
+          })
+          appendCanvasToPdf(canvas, chart.title)
+        }
       }
 
       pdf.save(`SATIM_Full_Report_${todayIso}.pdf`)
@@ -335,6 +456,15 @@ export function DashboardView() {
         description: err?.message || "Please try again.",
       })
     } finally {
+      // Restore all temporary inline styles, classes, and original Dark Mode state
+      for (let i = savedStyles.length - 1; i >= 0; i -= 1) {
+        const { el, cssText, className } = savedStyles[i]
+        el.style.cssText = cssText
+        el.className = className
+      }
+      if (wasDark) {
+        rootEl.classList.add("dark")
+      }
       setIsExportingReport(false)
     }
   }
@@ -925,19 +1055,27 @@ export function DashboardView() {
         id="pdf-secondary-charts"
         className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2"
       >
-        <EventImpactDonutChart
-          isForecastMode={isForecastMode && !isComputingForecast}
-        />
-        <AlertsTriggeredAreaChart
-          isForecastMode={isForecastMode && !isComputingForecast}
-        />
-        <BankVolumeBarChart
-          title="Volume by Bank"
-          isForecastMode={isForecastMode && !isComputingForecast}
-        />
-        <HistoricalHourlyHeatmap
-          isForecastMode={isForecastMode && !isComputingForecast}
-        />
+        <div id="pdf-chart-event-impact" className="w-full">
+          <EventImpactDonutChart
+            isForecastMode={isForecastMode && !isComputingForecast}
+          />
+        </div>
+        <div id="pdf-chart-alerts" className="w-full">
+          <AlertsTriggeredAreaChart
+            isForecastMode={isForecastMode && !isComputingForecast}
+          />
+        </div>
+        <div id="pdf-chart-bank-volume" className="w-full">
+          <BankVolumeBarChart
+            title="Volume by Bank"
+            isForecastMode={isForecastMode && !isComputingForecast}
+          />
+        </div>
+        <div id="pdf-chart-heatmap" className="w-full">
+          <HistoricalHourlyHeatmap
+            isForecastMode={isForecastMode && !isComputingForecast}
+          />
+        </div>
       </div>
 
       {/* Hourly Forecast Windows Modal */}

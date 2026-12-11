@@ -5,5 +5,5 @@ export const metadata = {
 }
 
 export default function EventsPage() {
-  return <EventsView />
+  return <EventsView initialView="list" />
 }

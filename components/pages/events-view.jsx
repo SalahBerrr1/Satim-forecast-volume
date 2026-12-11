@@ -15,6 +15,8 @@ import {
   CheckCircle2,
   XCircle,
   List,
+  Filter,
+  X,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
@@ -45,6 +47,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 
 const CATEGORY_META = {
   Holiday: {
@@ -131,7 +138,7 @@ function getImpactVariant(impact) {
   return "outline"
 }
 
-export function EventsView() {
+export function EventsView({ initialView = "calendar" }) {
   const { role, roleConfig } = useRole()
   const eventsRefreshKey = useFintechStore((state) => state.eventsRefreshKey)
 
@@ -146,8 +153,10 @@ export function EventsView() {
   const canApproveEvents = role !== "Bank User"
   const tableColSpan = canApproveEvents ? 6 : 5
   const [categoryFilter, setCategoryFilter] = React.useState("All")
+  const [statusFilter, setStatusFilter] = React.useState("All")
   const [searchQuery, setSearchQuery] = React.useState("")
-  const [viewMode, setViewMode] = React.useState("calendar")
+  const [filtersOpen, setFiltersOpen] = React.useState(false)
+  const [viewMode, setViewMode] = React.useState(initialView)
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [dialogInitialValues, setDialogInitialValues] = React.useState(null)
   const [reloadKey, setReloadKey] = React.useState(0)
@@ -251,13 +260,48 @@ export function EventsView() {
     return roleScopedEvents.filter((event) => {
       const matchesCategory =
         categoryFilter === "All" || event.category === categoryFilter
+      const matchesStatus =
+        statusFilter === "All" ||
+        String(event.status || "").toLowerCase() === statusFilter.toLowerCase()
       const matchesSearch =
         !searchQuery.trim() ||
         event.title.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
         event.id.toLowerCase().includes(searchQuery.trim().toLowerCase())
-      return matchesCategory && matchesSearch
+      return matchesCategory && matchesStatus && matchesSearch
     })
-  }, [roleScopedEvents, categoryFilter, searchQuery])
+  }, [roleScopedEvents, categoryFilter, statusFilter, searchQuery])
+
+  const activeEventFilterBadges = React.useMemo(() => {
+    const list = []
+    if (categoryFilter !== "All") {
+      list.push({
+        key: "category",
+        label: `Category: ${categoryFilter}`,
+        onRemove: () => setCategoryFilter("All"),
+      })
+    }
+    if (statusFilter !== "All") {
+      list.push({
+        key: "status",
+        label: `Status: ${statusFilter}`,
+        onRemove: () => setStatusFilter("All"),
+      })
+    }
+    if (searchQuery.trim()) {
+      list.push({
+        key: "search",
+        label: `Search: "${searchQuery.trim()}"`,
+        onRemove: () => setSearchQuery(""),
+      })
+    }
+    return list
+  }, [categoryFilter, statusFilter, searchQuery])
+
+  const handleClearEventFilters = () => {
+    setCategoryFilter("All")
+    setStatusFilter("All")
+    setSearchQuery("")
+  }
 
   const categoryCounts = React.useMemo(() => {
     return EVENT_CATEGORIES.reduce((acc, cat) => {
@@ -319,50 +363,134 @@ export function EventsView() {
           </div>
         ) : (
         <Card className="lg:col-span-8 xl:col-span-9">
-          <CardHeader className="gap-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <CardTitle>Declared Events</CardTitle>
-                <CardDescription>
-                  {isLoading ? (
-                    <Skeleton className="mt-1 h-4 w-36" />
-                  ) : (
-                    `Showing ${filteredEvents.length} of ${roleScopedEvents.length} events (${isCentralAdmin ? "All Banks" : roleConfig.institution})`
-                  )}
-                </CardDescription>
+          <CardHeader className="gap-3">
+            <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen}>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle>Declared Events</CardTitle>
+                  <CardDescription>
+                    {isLoading ? (
+                      <Skeleton className="mt-1 h-4 w-36" />
+                    ) : (
+                      `Showing ${filteredEvents.length} of ${roleScopedEvents.length} events (${isCentralAdmin ? "All Banks" : roleConfig.institution})`
+                    )}
+                  </CardDescription>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {activeEventFilterBadges.map((badge) => (
+                    <Badge
+                      key={badge.key}
+                      variant="secondary"
+                      className="gap-1 pr-1.5 text-[11px]"
+                    >
+                      <span>{badge.label}</span>
+                      <button
+                        type="button"
+                        onClick={badge.onRemove}
+                        aria-label={`Remove ${badge.label} filter`}
+                        className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                      >
+                        <X className="size-2.5" />
+                      </button>
+                    </Badge>
+                  ))}
+
+                  <CollapsibleTrigger
+                    render={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5"
+                      />
+                    }
+                  >
+                    <Filter className="size-3.5" />
+                    Filters
+                    {activeEventFilterBadges.length > 0 && (
+                      <Badge
+                        variant="secondary"
+                        className="ml-0.5 h-4 min-w-4 px-1 text-[10px]"
+                      >
+                        {activeEventFilterBadges.length}
+                      </Badge>
+                    )}
+                  </CollapsibleTrigger>
+                </div>
               </div>
 
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search events..."
-                  className="pl-8"
-                  aria-label="Search events"
-                />
-              </div>
-            </div>
+              <CollapsibleContent className="pt-3">
+                <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="relative w-full sm:max-w-xs">
+                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Search events..."
+                        className="h-8 bg-background pl-8 text-xs"
+                        aria-label="Search events"
+                      />
+                    </div>
 
-            {/* Category filter chips */}
-            <div className="flex flex-wrap items-center gap-1.5">
-              {["All", ...EVENT_CATEGORIES].map((cat) => (
-                <Button
-                  key={cat}
-                  type="button"
-                  size="xs"
-                  variant={categoryFilter === cat ? "default" : "outline"}
-                  onClick={() => setCategoryFilter(cat)}
-                >
-                  {cat}
-                  {cat !== "All" && !isLoading && (
-                    <span className="ml-1 opacity-75">
-                      ({categoryCounts[cat] || 0})
-                    </span>
-                  )}
-                </Button>
-              ))}
-            </div>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      disabled={activeEventFilterBadges.length === 0}
+                      onClick={handleClearEventFilters}
+                      className="w-fit text-xs text-muted-foreground hover:text-foreground"
+                    >
+                      Clear All
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Category:
+                      </span>
+                      {["All", ...EVENT_CATEGORIES].map((cat) => (
+                        <Button
+                          key={cat}
+                          type="button"
+                          size="xs"
+                          variant={
+                            categoryFilter === cat ? "default" : "outline"
+                          }
+                          onClick={() => setCategoryFilter(cat)}
+                        >
+                          {cat}
+                          {cat !== "All" && !isLoading && (
+                            <span className="ml-1 opacity-75">
+                              ({categoryCounts[cat] || 0})
+                            </span>
+                          )}
+                        </Button>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-medium text-muted-foreground">
+                        Status:
+                      </span>
+                      {["All", "Pending", "Approved", "Rejected"].map((st) => (
+                        <Button
+                          key={st}
+                          type="button"
+                          size="xs"
+                          variant={statusFilter === st ? "default" : "outline"}
+                          onClick={() => setStatusFilter(st)}
+                        >
+                          {st}
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
           </CardHeader>
 
           <CardContent className="px-0 sm:px-4">

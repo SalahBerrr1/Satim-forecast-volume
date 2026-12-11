@@ -9,6 +9,9 @@ import {
   Clock,
   Building2,
   TrendingUp,
+  Filter,
+  Search,
+  X,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -25,7 +28,13 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 
 const SEVERITY_STYLES = {
   High: {
@@ -67,6 +76,9 @@ export function AlertsView() {
   const [isLoading, setIsLoading] = React.useState(true)
   const [error, setError] = React.useState(null)
   const [severityFilter, setSeverityFilter] = React.useState("All")
+  const [statusFilter, setStatusFilter] = React.useState("All")
+  const [searchQuery, setSearchQuery] = React.useState("")
+  const [filtersOpen, setFiltersOpen] = React.useState(false)
   const [reloadKey, setReloadKey] = React.useState(0)
 
   React.useEffect(() => {
@@ -128,9 +140,53 @@ export function AlertsView() {
   ).length
 
   const filteredAlerts = React.useMemo(() => {
-    if (severityFilter === "All") return roleScopedAlerts
-    return roleScopedAlerts.filter((a) => a.severity === severityFilter)
-  }, [roleScopedAlerts, severityFilter])
+    const q = searchQuery.trim().toLowerCase()
+    return roleScopedAlerts.filter((a) => {
+      const matchesSeverity =
+        severityFilter === "All" || a.severity === severityFilter
+      const matchesStatus =
+        statusFilter === "All" ||
+        (statusFilter === "Open" ? !a.acknowledged : a.acknowledged)
+      const matchesSearch =
+        !q ||
+        a.title.toLowerCase().includes(q) ||
+        (a.detail || "").toLowerCase().includes(q) ||
+        (a.institution || "").toLowerCase().includes(q)
+      return matchesSeverity && matchesStatus && matchesSearch
+    })
+  }, [roleScopedAlerts, severityFilter, statusFilter, searchQuery])
+
+  const activeAlertFilterBadges = React.useMemo(() => {
+    const list = []
+    if (severityFilter !== "All") {
+      list.push({
+        key: "severity",
+        label: `Severity: ${severityFilter}`,
+        onRemove: () => setSeverityFilter("All"),
+      })
+    }
+    if (statusFilter !== "All") {
+      list.push({
+        key: "status",
+        label: `Status: ${statusFilter}`,
+        onRemove: () => setStatusFilter("All"),
+      })
+    }
+    if (searchQuery.trim()) {
+      list.push({
+        key: "search",
+        label: `Search: "${searchQuery.trim()}"`,
+        onRemove: () => setSearchQuery(""),
+      })
+    }
+    return list
+  }, [severityFilter, statusFilter, searchQuery])
+
+  const handleClearAlertFilters = () => {
+    setSeverityFilter("All")
+    setStatusFilter("All")
+    setSearchQuery("")
+  }
 
   const handleAcknowledge = (alert) => {
     if (alert.acknowledged) return
@@ -182,42 +238,135 @@ export function AlertsView() {
         </Button>
       </div>
 
-      {/* Filter Bar & Counts */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {SEVERITY_FILTERS.map((level) => (
-            <Button
-              key={level}
-              size="xs"
-              variant={severityFilter === level ? "default" : "outline"}
-              onClick={() => setSeverityFilter(level)}
+      {/* Collapsible Filter Bar & Counts */}
+      <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <CollapsibleTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5"
+                />
+              }
             >
-              {level}
-            </Button>
-          ))}
+              <Filter className="size-3.5" />
+              Filters
+              {activeAlertFilterBadges.length > 0 && (
+                <Badge
+                  variant="secondary"
+                  className="ml-0.5 h-4 min-w-4 px-1 text-[10px]"
+                >
+                  {activeAlertFilterBadges.length}
+                </Badge>
+              )}
+            </CollapsibleTrigger>
+
+            {activeAlertFilterBadges.map((badge) => (
+              <Badge
+                key={badge.key}
+                variant="secondary"
+                className="gap-1 pr-1.5 text-[11px]"
+              >
+                <span>{badge.label}</span>
+                <button
+                  type="button"
+                  onClick={badge.onRemove}
+                  aria-label={`Remove ${badge.label} filter`}
+                  className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                >
+                  <X className="size-2.5" />
+                </button>
+              </Badge>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3 text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-red-500" />
+              High open:{" "}
+              {isLoading ? (
+                <Skeleton className="inline-block h-3.5 w-4" />
+              ) : (
+                <strong className="text-foreground">{highCount}</strong>
+              )}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-yellow-500" />
+              Medium open:{" "}
+              {isLoading ? (
+                <Skeleton className="inline-block h-3.5 w-4" />
+              ) : (
+                <strong className="text-foreground">{mediumCount}</strong>
+              )}
+            </span>
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-red-500" />
-            High open:{" "}
-            {isLoading ? (
-              <Skeleton className="inline-block h-3.5 w-4" />
-            ) : (
-              <strong className="text-foreground">{highCount}</strong>
-            )}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-yellow-500" />
-            Medium open:{" "}
-            {isLoading ? (
-              <Skeleton className="inline-block h-3.5 w-4" />
-            ) : (
-              <strong className="text-foreground">{mediumCount}</strong>
-            )}
-          </span>
-        </div>
-      </div>
+        <CollapsibleContent className="pt-3">
+          <div className="flex flex-col gap-3 rounded-lg border bg-card p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative w-full sm:max-w-xs">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search alerts..."
+                  className="h-8 pl-8 text-xs"
+                  aria-label="Search alerts"
+                />
+              </div>
+
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={activeAlertFilterBadges.length === 0}
+                onClick={handleClearAlertFilters}
+                className="w-fit text-xs text-muted-foreground hover:text-foreground"
+              >
+                Clear All
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  Severity:
+                </span>
+                {SEVERITY_FILTERS.map((level) => (
+                  <Button
+                    key={level}
+                    size="xs"
+                    variant={severityFilter === level ? "default" : "outline"}
+                    onClick={() => setSeverityFilter(level)}
+                  >
+                    {level}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  Status:
+                </span>
+                {["All", "Open", "Acknowledged"].map((st) => (
+                  <Button
+                    key={st}
+                    size="xs"
+                    variant={statusFilter === st ? "default" : "outline"}
+                    onClick={() => setStatusFilter(st)}
+                  >
+                    {st}
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
 
       {/* Alerts Card List */}
       {isLoading ? (

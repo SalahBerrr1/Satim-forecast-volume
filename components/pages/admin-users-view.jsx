@@ -11,6 +11,8 @@ import {
   ShieldAlert,
   Search,
   Loader2,
+  Filter,
+  X,
 } from "lucide-react"
 import { toast } from "sonner"
 import { createClient } from "@/lib/supabase/client"
@@ -58,6 +60,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 
 const ALLOWED_ROLES = ["Central Admin", "Bank Admin"]
 
@@ -120,6 +127,9 @@ export function AdminUsersView() {
   const [users, setUsers] = React.useState([])
   const [isLoading, setIsLoading] = React.useState(true)
   const [searchQuery, setSearchQuery] = React.useState("")
+  const [roleFilter, setRoleFilter] = React.useState("All")
+  const [statusFilter, setStatusFilter] = React.useState("All")
+  const [filtersOpen, setFiltersOpen] = React.useState(false)
   const [dialogOpen, setDialogOpen] = React.useState(false)
 
   // Add New User form state
@@ -162,14 +172,49 @@ export function AdminUsersView() {
 
   const filteredUsers = React.useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return users
-    return users.filter(
-      (u) =>
+    return users.filter((u) => {
+      const matchesRole = roleFilter === "All" || u.role === roleFilter
+      const matchesStatus = statusFilter === "All" || u.status === statusFilter
+      const matchesSearch =
+        !q ||
         u.name.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         u.role.toLowerCase().includes(q)
-    )
-  }, [users, searchQuery])
+      return matchesRole && matchesStatus && matchesSearch
+    })
+  }, [users, searchQuery, roleFilter, statusFilter])
+
+  const activeUserFilterBadges = React.useMemo(() => {
+    const list = []
+    if (roleFilter !== "All") {
+      list.push({
+        key: "role",
+        label: `Role: ${roleFilter}`,
+        onRemove: () => setRoleFilter("All"),
+      })
+    }
+    if (statusFilter !== "All") {
+      list.push({
+        key: "status",
+        label: `Status: ${statusFilter}`,
+        onRemove: () => setStatusFilter("All"),
+      })
+    }
+    if (searchQuery.trim()) {
+      list.push({
+        key: "search",
+        label: `Search: "${searchQuery.trim()}"`,
+        onRemove: () => setSearchQuery(""),
+      })
+    }
+    return list
+  }, [roleFilter, statusFilter, searchQuery])
+
+  const handleClearUserFilters = () => {
+    setRoleFilter("All")
+    setStatusFilter("All")
+    setSearchQuery("")
+  }
 
   const activeCount = users.filter((u) => u.status === "Active").length
   const bannedCount = users.filter((u) => u.status === "Banned").length
@@ -349,28 +394,125 @@ export function AdminUsersView() {
 
       {/* Users Data Table Card */}
       <Card>
-        <CardHeader className="gap-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle>Bank Users</CardTitle>
-              <CardDescription>
-                {isLoading
-                  ? "Loading bank directory..."
-                  : `${activeCount} Active, ${bannedCount} Banned (${filteredUsers.length} shown)`}
-              </CardDescription>
+        <CardHeader className="gap-3">
+          <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle>Bank Users</CardTitle>
+                <CardDescription>
+                  {isLoading
+                    ? "Loading bank directory..."
+                    : `${activeCount} Active, ${bannedCount} Banned (${filteredUsers.length} shown)`}
+                </CardDescription>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {activeUserFilterBadges.map((badge) => (
+                  <Badge
+                    key={badge.key}
+                    variant="secondary"
+                    className="gap-1 pr-1.5 text-[11px]"
+                  >
+                    <span>{badge.label}</span>
+                    <button
+                      type="button"
+                      onClick={badge.onRemove}
+                      aria-label={`Remove ${badge.label} filter`}
+                      className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                    >
+                      <X className="size-2.5" />
+                    </button>
+                  </Badge>
+                ))}
+
+                <CollapsibleTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5"
+                    />
+                  }
+                >
+                  <Filter className="size-3.5" />
+                  Filters
+                  {activeUserFilterBadges.length > 0 && (
+                    <Badge
+                      variant="secondary"
+                      className="ml-0.5 h-4 min-w-4 px-1 text-[10px]"
+                    >
+                      {activeUserFilterBadges.length}
+                    </Badge>
+                  )}
+                </CollapsibleTrigger>
+              </div>
             </div>
 
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search users..."
-                className="pl-8"
-                aria-label="Search users"
-              />
-            </div>
-          </div>
+            <CollapsibleContent className="pt-3">
+              <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="relative w-full sm:max-w-xs">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search users..."
+                      className="h-8 bg-background pl-8 text-xs"
+                      aria-label="Search users"
+                    />
+                  </div>
+
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    disabled={activeUserFilterBadges.length === 0}
+                    onClick={handleClearUserFilters}
+                    className="w-fit text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    Clear All
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      Role:
+                    </span>
+                    {["All", "Bank Admin", "Bank User"].map((r) => (
+                      <Button
+                        key={r}
+                        type="button"
+                        size="xs"
+                        variant={roleFilter === r ? "default" : "outline"}
+                        onClick={() => setRoleFilter(r)}
+                      >
+                        {r}
+                      </Button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      Status:
+                    </span>
+                    {["All", "Active", "Banned"].map((st) => (
+                      <Button
+                        key={st}
+                        type="button"
+                        size="xs"
+                        variant={statusFilter === st ? "default" : "outline"}
+                        onClick={() => setStatusFilter(st)}
+                      >
+                        {st}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
         </CardHeader>
 
         <CardContent className="px-0 sm:px-4">

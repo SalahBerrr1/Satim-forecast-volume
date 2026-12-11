@@ -15,8 +15,6 @@ import {
   List,
   Search,
   Monitor,
-  SlidersHorizontal,
-  RotateCcw,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
@@ -27,16 +25,10 @@ import {
   normalizeEventsList,
 } from "@/lib/api-mappers"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
-import { BankVolumeBarChart } from "@/components/charts/bank-volume-bar-chart"
-import { HistoricalHourlyHeatmap } from "@/components/charts/historical-hourly-heatmap"
-import { EventImpactDonutChart } from "@/components/charts/event-impact-donut-chart"
-import { AlertsTriggeredAreaChart } from "@/components/charts/alerts-triggered-area-chart"
 import { AiCopilotBanner } from "@/components/dashboard/ai-copilot-banner"
-import { SystemHealthCard } from "@/components/dashboard/system-health-card"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
@@ -44,7 +36,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   Dialog,
   DialogContent,
@@ -60,7 +51,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { Slider } from "@/components/ui/slider"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
@@ -97,7 +87,6 @@ export function DashboardView() {
   const [isModalOpen, setIsModalOpen] = React.useState(false)
   const [searchQuery, setSearchQuery] = React.useState("")
   const [sortOrder, setSortOrder] = React.useState("time-asc")
-  const [spikePercent, setSpikePercent] = React.useState(0)
   const [selectedHorizon, setSelectedHorizon] = React.useState("24h")
 
   React.useEffect(() => {
@@ -118,7 +107,8 @@ export function DashboardView() {
     computeTimerRef.current = setTimeout(() => {
       setIsComputingForecast(false)
       toast.success("Forecast generated", {
-        description: "ML volume projections and confidence bands are now visible.",
+        description:
+          "ML volume projections and confidence bands are now visible.",
       })
     }, 1000)
   }
@@ -219,39 +209,17 @@ export function DashboardView() {
     return [...hist, ...fcst]
   }, [forecastData, selectedHorizon])
 
-  const simulatedForecastData = React.useMemo(() => {
-    if (!isForecastMode || spikePercent <= 0) return horizonScopedData
-    const multiplier = 1 + spikePercent / 100
-    return horizonScopedData.map((point) => {
-      if (point.forecast == null || point.historical != null) {
-        return point
-      }
-      return {
-        ...point,
-        forecast: Math.round(point.forecast * multiplier),
-        lower_bound:
-          point.lower_bound != null
-            ? Math.round(point.lower_bound * multiplier)
-            : null,
-        upper_bound:
-          point.upper_bound != null
-            ? Math.round(point.upper_bound * multiplier)
-            : null,
-      }
-    })
-  }, [horizonScopedData, isForecastMode, spikePercent])
-
   const historicalPoints = React.useMemo(
-    () => simulatedForecastData.filter((d) => d.historical != null),
-    [simulatedForecastData]
+    () => horizonScopedData.filter((d) => d.historical != null),
+    [horizonScopedData]
   )
 
   const forecastPoints = React.useMemo(
     () =>
-      simulatedForecastData.filter(
+      horizonScopedData.filter(
         (d) => d.forecast != null && d.historical == null
       ),
-    [simulatedForecastData]
+    [horizonScopedData]
   )
 
   const latestHistorical = React.useMemo(() => {
@@ -279,6 +247,14 @@ export function DashboardView() {
     )
     return Math.round(total / historicalPoints.length)
   }, [historicalPoints])
+
+  const totalForecastedVolume = React.useMemo(
+    () =>
+      Math.round(
+        forecastPoints.reduce((sum, point) => sum + (point.forecast ?? 0), 0)
+      ),
+    [forecastPoints]
+  )
 
   const highestImpactEvent = React.useMemo(() => {
     if (events.length === 0) {
@@ -325,19 +301,11 @@ export function DashboardView() {
   }, [forecastPoints, searchQuery, sortOrder])
 
   const chartDisplayData = React.useMemo(() => {
-    if (isForecastMode) return simulatedForecastData
+    if (isForecastMode) return horizonScopedData
     return historicalPoints
-  }, [isForecastMode, simulatedForecastData, historicalPoints])
+  }, [isForecastMode, horizonScopedData, historicalPoints])
 
   const isChartLoading = isForecastLoading || isComputingForecast
-
-  const totalForecastedVolume = React.useMemo(
-    () =>
-      Math.round(
-        forecastPoints.reduce((sum, point) => sum + (point.forecast ?? 0), 0)
-      ),
-    [forecastPoints]
-  )
 
   const openAlerts = React.useMemo(
     () => alerts.filter((a) => !a.acknowledged),
@@ -379,12 +347,6 @@ export function DashboardView() {
             <Button variant="outline" size="sm" className="gap-1.5">
               <CalendarClock className="size-3.5" />
               View Events
-            </Button>
-          </Link>
-          <Link href="/alerts">
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <BellRing className="size-3.5" />
-              Review Alerts
             </Button>
           </Link>
           <Button
@@ -462,7 +424,7 @@ export function DashboardView() {
         </div>
       </div>
 
-      {/* KPI Cards Above the Chart */}
+      {/* KPI Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -624,7 +586,7 @@ export function DashboardView() {
         </Card>
       </div>
 
-      {/* Prominent AI Copilot Recommendation Hero Card (Directly below KPI Cards, Forecast Mode only) */}
+      {/* Prominent AI Copilot Recommendation Hero Card (Forecast Mode only) */}
       {isForecastMode && !isComputingForecast && (
         <AiCopilotBanner
           peakVolume={peakVolume}
@@ -635,7 +597,7 @@ export function DashboardView() {
         />
       )}
 
-      {/* Historical vs Forecast ComposedChart */}
+      {/* Main Historical vs Forecast Chart */}
       <HistoricalForecastChart
         data={chartDisplayData}
         scopeLabel={roleConfig.scope}
@@ -644,118 +606,6 @@ export function DashboardView() {
         isForecastMode={isForecastMode}
         selectedHorizon={selectedHorizon}
       />
-
-      {/* What-If Simulator & System Health (Synthetic) Grid below Main Chart */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="flex flex-col justify-between">
-          <CardHeader className="pb-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400">
-                  <SlidersHorizontal className="size-4" />
-                </div>
-                <div>
-                  <CardTitle className="text-sm font-semibold">
-                    What-If Simulator
-                  </CardTitle>
-                  <p className="text-xs text-muted-foreground">
-                    {isForecastMode
-                      ? "Stress-test server capacity under unexpected surges"
-                      : "Enable Forecast Mode to visualize simulated surges"}
-                  </p>
-                </div>
-              </div>
-              {spikePercent > 0 && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => setSpikePercent(0)}
-                  className="h-6 gap-1 px-2 text-[11px] text-muted-foreground"
-                >
-                  <RotateCcw className="size-3" />
-                  Reset
-                </Button>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-medium text-foreground">
-                Simulate Traffic Spike:{" "}
-                <strong className="font-mono text-orange-600 dark:text-orange-400">
-                  +{spikePercent}%
-                </strong>
-              </span>
-            </div>
-            <Slider
-              value={[spikePercent]}
-              onValueChange={(val) =>
-                setSpikePercent(Array.isArray(val) ? val[0] : Number(val) || 0)
-              }
-              min={0}
-              max={100}
-              step={1}
-              aria-label="Simulate Traffic Spike percentage"
-            />
-            <div className="flex justify-between font-mono text-[10px] text-muted-foreground">
-              <span>0%</span>
-              <span>25%</span>
-              <span>50%</span>
-              <span>75%</span>
-              <span>100%</span>
-            </div>
-          </CardContent>
-        </Card>
-
-        <SystemHealthCard
-          maxVolume={peakVolume}
-          isForecastMode={isForecastMode && !isComputingForecast}
-        />
-      </div>
-
-      {/* Compact Tabbed Secondary Analytics */}
-      <Tabs defaultValue="event-impact" className="w-full gap-4">
-        <TabsList className="w-full sm:w-fit">
-          <TabsTrigger value="event-impact" className="px-3">
-            Event Impact
-          </TabsTrigger>
-          <TabsTrigger value="volume-by-bank" className="px-3">
-            Volume by Bank
-          </TabsTrigger>
-          <TabsTrigger value="operational-health" className="px-3">
-            Operational Health
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="event-impact">
-          <EventImpactDonutChart
-            isForecastMode={isForecastMode && !isComputingForecast}
-          />
-        </TabsContent>
-
-        <TabsContent value="volume-by-bank">
-          <BankVolumeBarChart
-            title="Volume by Bank"
-            isForecastMode={isForecastMode && !isComputingForecast}
-          />
-        </TabsContent>
-
-        <TabsContent value="operational-health">
-          <div
-            className={`grid gap-4 ${
-              isForecastMode ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"
-            }`}
-          >
-            <AlertsTriggeredAreaChart
-              isForecastMode={isForecastMode && !isComputingForecast}
-            />
-            <HistoricalHourlyHeatmap
-              isForecastMode={isForecastMode && !isComputingForecast}
-            />
-          </div>
-        </TabsContent>
-      </Tabs>
 
       {/* Hourly Forecast Windows Modal */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
@@ -767,7 +617,6 @@ export function DashboardView() {
             </DialogDescription>
           </DialogHeader>
 
-          {/* Filters & Sorting Row */}
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -781,7 +630,10 @@ export function DashboardView() {
             </div>
 
             <Select value={sortOrder} onValueChange={setSortOrder}>
-              <SelectTrigger className="w-full sm:w-56" aria-label="Sort forecast windows">
+              <SelectTrigger
+                className="w-full sm:w-56"
+                aria-label="Sort forecast windows"
+              >
                 <SelectValue placeholder="Sort by" />
               </SelectTrigger>
               <SelectContent>
@@ -792,7 +644,6 @@ export function DashboardView() {
             </Select>
           </div>
 
-          {/* Scrollable Forecast Windows List */}
           <ScrollArea className="h-[500px] pr-3">
             {isChartLoading ? (
               <div className="divide-y rounded-lg border">

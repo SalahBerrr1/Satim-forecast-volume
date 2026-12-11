@@ -11,8 +11,7 @@ import {
   Sparkles,
   History,
   Loader2,
-  CheckCircle2,
-  CalendarCheck2,
+  BarChart3,
   List,
   Search,
   Monitor,
@@ -65,6 +64,13 @@ import { Slider } from "@/components/ui/slider"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
+const HORIZON_LIMITS = {
+  "24h": 24,
+  "7d": 168,
+  "30d": 720,
+  "1y": 720,
+}
+
 export function DashboardView() {
   const { roleConfig } = useRole()
   const setStoreAlerts = useFintechStore((state) => state.setAlerts)
@@ -87,6 +93,7 @@ export function DashboardView() {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [sortOrder, setSortOrder] = React.useState("time-asc")
   const [spikePercent, setSpikePercent] = React.useState(0)
+  const [selectedHorizon, setSelectedHorizon] = React.useState("24h")
 
   React.useEffect(() => {
     return () => {
@@ -198,10 +205,19 @@ export function DashboardView() {
     }
   }, [])
 
+  const horizonScopedData = React.useMemo(() => {
+    const limit = HORIZON_LIMITS[selectedHorizon] ?? 24
+    const hist = forecastData.filter((d) => d.historical != null)
+    const fcst = forecastData
+      .filter((d) => d.forecast != null && d.historical == null)
+      .slice(0, limit)
+    return [...hist, ...fcst]
+  }, [forecastData, selectedHorizon])
+
   const simulatedForecastData = React.useMemo(() => {
-    if (!isForecastMode || spikePercent <= 0) return forecastData
+    if (!isForecastMode || spikePercent <= 0) return horizonScopedData
     const multiplier = 1 + spikePercent / 100
-    return forecastData.map((point) => {
+    return horizonScopedData.map((point) => {
       if (point.forecast == null || point.historical != null) {
         return point
       }
@@ -218,7 +234,7 @@ export function DashboardView() {
             : null,
       }
     })
-  }, [forecastData, isForecastMode, spikePercent])
+  }, [horizonScopedData, isForecastMode, spikePercent])
 
   const historicalPoints = React.useMemo(
     () => simulatedForecastData.filter((d) => d.historical != null),
@@ -310,6 +326,14 @@ export function DashboardView() {
 
   const isChartLoading = isForecastLoading || isComputingForecast
 
+  const totalForecastedVolume = React.useMemo(
+    () =>
+      Math.round(
+        forecastPoints.reduce((sum, point) => sum + (point.forecast ?? 0), 0)
+      ),
+    [forecastPoints]
+  )
+
   const openAlerts = React.useMemo(
     () => alerts.filter((a) => !a.acknowledged),
     [alerts]
@@ -378,6 +402,21 @@ export function DashboardView() {
             <List className="size-3.5" />
             Forecast Details
           </Button>
+          <Select value={selectedHorizon} onValueChange={setSelectedHorizon}>
+            <SelectTrigger
+              size="sm"
+              className="w-[155px]"
+              aria-label="Forecast Horizon"
+            >
+              <SelectValue placeholder="Forecast Horizon" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="24h">Next 24 Hours</SelectItem>
+              <SelectItem value="7d">Next 7 Days</SelectItem>
+              <SelectItem value="30d">Next 30 Days</SelectItem>
+              <SelectItem value="1y">Next 12 Months</SelectItem>
+            </SelectContent>
+          </Select>
           {isForecastMode && !isComputingForecast ? (
             <Button
               type="button"
@@ -545,47 +584,32 @@ export function DashboardView() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
-              Forecast Accuracy (MAPE)
+              Total Forecasted Volume
             </CardTitle>
-            <div className="flex size-8 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 className="size-4" />
+            <div className="flex size-8 items-center justify-center rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+              <BarChart3 className="size-4" />
             </div>
           </CardHeader>
           <CardContent>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight">4.2%</span>
-              <Badge
-                variant="outline"
-                className="border-emerald-500/30 bg-emerald-500/10 text-[11px] text-emerald-700 dark:text-emerald-300"
-              >
-                Good
-              </Badge>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Within target error threshold (&lt; 5%)
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              Total Events Processed
-            </CardTitle>
-            <div className="flex size-8 items-center justify-center rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400">
-              <CalendarCheck2 className="size-4" />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold tracking-tight">124</span>
-              <Badge variant="secondary" className="text-[11px]">
-                12 pending
-              </Badge>
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              12 pending review across member banks
-            </p>
+            {isChartLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-7 w-32" />
+                <Skeleton className="h-3.5 w-40" />
+              </div>
+            ) : (
+              <>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl font-bold tracking-tight">
+                    {forecastPoints.length > 0
+                      ? `${numberFormatter.format(totalForecastedVolume)} tx`
+                      : "—"}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Expected over selected horizon
+                </p>
+              </>
+            )}
           </CardContent>
         </Card>
       </div>
@@ -597,6 +621,7 @@ export function DashboardView() {
           averageVolume={averageVolume}
           eventName={highestImpactEvent.title}
           eventImpact={highestImpactEvent.impact}
+          forecastPoints={forecastPoints}
         />
       )}
 
@@ -607,6 +632,7 @@ export function DashboardView() {
         loading={isChartLoading}
         error={forecastError}
         isForecastMode={isForecastMode}
+        selectedHorizon={selectedHorizon}
       />
 
       {/* What-If Simulator & System Health (Synthetic) Grid below Main Chart */}

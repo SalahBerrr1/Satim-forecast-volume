@@ -1,0 +1,334 @@
+{
+  "data_raw_dir": "/content/ML/data/raw",
+  "banks": {
+    "row_count": 5,
+    "columns": [
+      "bank_id",
+      "bank_name",
+      "bank_type",
+      "card_network",
+      "estimated_active_cards",
+      "gab_count",
+      "tpe_count",
+      "branch_count",
+      "capacity_tx_per_hour",
+      "primary_regions",
+      "launch_TPE",
+      "launch_GAB",
+      "launch_ECOMMERCE",
+      "launch_MOBILE",
+      "launch_GUICHET"
+    ],
+    "bank_ids": [
+      "BNK_01",
+      "BNK_02",
+      "BNK_03",
+      "BNK_04",
+      "BNK_05"
+    ]
+  },
+  "users": {
+    "row_count": 16,
+    "columns": [
+      "user_id",
+      "role",
+      "bank_id",
+      "full_name",
+      "email",
+      "created_at"
+    ],
+    "roles": {
+      "administrateur_central": 1,
+      "administrateur_banque": 5,
+      "utilisateur_banque": 10
+    }
+  },
+  "calendar_events": {
+    "row_count": 110,
+    "columns": [
+      "event_id",
+      "title",
+      "category",
+      "start_datetime",
+      "end_datetime",
+      "scope",
+      "channels_concerned",
+      "expected_impact",
+      "description",
+      "source",
+      "validation_status",
+      "confidence_level",
+      "responsible_user"
+    ],
+    "categories": {
+      "jour férié national": 10,
+      "Ramadan": 2,
+      "fête religieuse": 14,
+      "salaires/pensions/prestations": 48,
+      "rentrée scolaire": 4,
+      "activité touristique": 10,
+      "soldes et campagnes commerciales": 6,
+      "sport": 8,
+      "échéance administrative ou financière": 8
+    },
+    "validation_status": {
+      "confirmé": 102,
+      "estimé": 7,
+      "proposé": 1
+    },
+    "expected_impact": {
+      "moyen": 55,
+      "élevé": 45,
+      "faible": 10
+    },
+    "scopes": {
+      "national": 98,
+      "Littoral (Alger, Oran, Béjaïa, Annaba, Jijel)": 2,
+      "Centre (Alger)": 4,
+      "Ouest (Oran)": 3,
+      "Grand Sud (Taghit, Timimoun, Djanet, Tamanrasset)": 2,
+      "Est (Constantine, Sétif)": 1
+    },
+    "min_start": "2025-01-01T00:00:00+01:00",
+    "max_end": "2026-12-31T21:00:00+01:00",
+    "nov_2026_count": 6
+  },
+  "declared_events": {
+    "row_count": 50,
+    "columns": [
+      "declared_event_id",
+      "bank_id",
+      "created_by",
+      "title",
+      "event_type",
+      "start_datetime",
+      "end_datetime",
+      "channels_concerned",
+      "declared_impact",
+      "description",
+      "declared_at",
+      "visibility",
+      "validation_status",
+      "validated_by",
+      "validated_at"
+    ],
+    "event_types": {
+      "tranche AADL": 6,
+      "campagne de factures": 8,
+      "maintenance ou incident planifié": 5,
+      "campagne de souscription": 9,
+      "billetterie en ligne": 5,
+      "promotion commerçant": 11,
+      "mise en service d'un service numérique": 6
+    },
+    "visibility": {
+      "publié_immédiatement": 16,
+      "soumis_validation": 26,
+      "organisation_uniquement": 8
+    },
+    "validation_status": {
+      "approuvé": 45,
+      "rejeté": 4,
+      "en_attente": 1
+    },
+    "declared_impact": {
+      "élevé": 18,
+      "moyen": 22,
+      "faible": 10
+    },
+    "banks": {
+      "BNK_01": 14,
+      "BNK_02": 13,
+      "BNK_03": 9,
+      "BNK_04": 7,
+      "BNK_05": 7
+    },
+    "nov_2026_count": 6
+  },
+  "event_audit_log": {
+    "row_count": 253,
+    "columns": [
+      "audit_id",
+      "entity_type",
+      "entity_id",
+      "action",
+      "actor_user_id",
+      "action_timestamp",
+      "field_changed",
+      "old_value",
+      "new_value",
+      "comment"
+    ],
+    "entity_types": {
+      "calendar_event": 129,
+      "declared_event": 124
+    },
+    "actions": {
+      "CREATE": 160,
+      "UPDATE": 44,
+      "APPROVE": 45,
+      "REJECT": 4
+    }
+  },
+  "peak_labels_train": {
+    "row_count": 152,
+    "columns": [
+      "label_id",
+      "start_datetime",
+      "end_datetime",
+      "bank_id",
+      "channel",
+      "label_type",
+      "linked_event_id"
+    ],
+    "label_types": {
+      "pic_événement": 112,
+      "incident_baisse": 12,
+      "baisse_événement": 11,
+      "pic_inexpliqué": 4,
+      "maintenance": 13
+    },
+    "channels": {
+      "GAB": 35,
+      "MOBILE": 46,
+      "ECOMMERCE": 38,
+      "TPE": 25,
+      "GUICHET": 8
+    },
+    "unlinked_count": 32
+  },
+  "transactions_hourly_train": {
+    "total_rows": 772826,
+    "unique_series_hour_keys": 772440,
+    "exact_duplicate_rows": 386,
+    "conflicting_duplicate_rows": 0,
+    "columns": [
+      "timestamp_hour",
+      "bank_id",
+      "channel",
+      "tx_type",
+      "tx_count",
+      "approved_count",
+      "declined_count",
+      "amount_dzd"
+    ],
+    "min_timestamp": "2025-01-01T00:00:00+01:00",
+    "max_timestamp": "2026-10-31T23:00:00+01:00",
+    "series_count": 50,
+    "null_counts": {
+      "tx_count": 2501,
+      "approved_count": 2501,
+      "declined_count": 2501,
+      "amount_dzd": 2501
+    },
+    "zero_tx_rows": 63095,
+    "approved_plus_declined_mismatch": 0,
+    "negative_value_rows": 0,
+    "amount_inconsistency_rows": 0,
+    "series_continuity_gaps": [],
+    "partial_launch_series": [
+      {
+        "series": [
+          "BNK_02",
+          "MOBILE",
+          "ACHAT"
+        ],
+        "first_observed": "2025-05-15T00:00:00+01:00",
+        "bank_launch_date": "2025-05-15T00:00:00+01:00",
+        "unique_hours": 12840
+      },
+      {
+        "series": [
+          "BNK_02",
+          "MOBILE",
+          "AUTRE"
+        ],
+        "first_observed": "2025-05-15T00:00:00+01:00",
+        "bank_launch_date": "2025-05-15T00:00:00+01:00",
+        "unique_hours": 12840
+      },
+      {
+        "series": [
+          "BNK_02",
+          "MOBILE",
+          "PAIEMENT_FACTURE"
+        ],
+        "first_observed": "2025-05-15T00:00:00+01:00",
+        "bank_launch_date": "2025-05-15T00:00:00+01:00",
+        "unique_hours": 12840
+      },
+      {
+        "series": [
+          "BNK_02",
+          "MOBILE",
+          "TRANSFERT"
+        ],
+        "first_observed": "2025-05-15T00:00:00+01:00",
+        "bank_launch_date": "2025-05-15T00:00:00+01:00",
+        "unique_hours": 12840
+      },
+      {
+        "series": [
+          "BNK_05",
+          "ECOMMERCE",
+          "ACHAT"
+        ],
+        "first_observed": "2025-09-01T00:00:00+01:00",
+        "bank_launch_date": "2025-09-01T00:00:00+01:00",
+        "unique_hours": 10224
+      },
+      {
+        "series": [
+          "BNK_05",
+          "ECOMMERCE",
+          "AUTRE"
+        ],
+        "first_observed": "2025-09-01T00:00:00+01:00",
+        "bank_launch_date": "2025-09-01T00:00:00+01:00",
+        "unique_hours": 10224
+      },
+      {
+        "series": [
+          "BNK_05",
+          "ECOMMERCE",
+          "PAIEMENT_FACTURE"
+        ],
+        "first_observed": "2025-09-01T00:00:00+01:00",
+        "bank_launch_date": "2025-09-01T00:00:00+01:00",
+        "unique_hours": 10224
+      }
+    ],
+    "channel_stats": {
+      "ECOMMERCE": {
+        "valid_rows": 222688,
+        "mean_tx_count": 248.73,
+        "approval_rate": 0.8979,
+        "mean_approved_ticket_dzd": 3862.9
+      },
+      "GAB": {
+        "valid_rows": 80115,
+        "mean_tx_count": 2525.38,
+        "approval_rate": 0.9625,
+        "mean_approved_ticket_dzd": 15730.49
+      },
+      "GUICHET": {
+        "valid_rows": 80110,
+        "mean_tx_count": 50.67,
+        "approval_rate": 0.9855,
+        "mean_approved_ticket_dzd": 38450.46
+      },
+      "MOBILE": {
+        "valid_rows": 307329,
+        "mean_tx_count": 305.7,
+        "approval_rate": 0.951,
+        "mean_approved_ticket_dzd": 7316.09
+      },
+      "TPE": {
+        "valid_rows": 80083,
+        "mean_tx_count": 192.42,
+        "approval_rate": 0.972,
+        "mean_approved_ticket_dzd": 8034.79
+      }
+    }
+  }
+}

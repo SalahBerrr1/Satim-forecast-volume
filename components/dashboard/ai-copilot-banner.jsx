@@ -57,14 +57,82 @@ function buildFallbackExplanation({
   return `Predicted peak volume is expected to reach ${peakStr} tx, compared to the historical average of ${avgStr} tx, primarily driven by ${driver}. Advisory: ${action} to keep clearing latency within SLA thresholds.`
 }
 
+function calculateConfidenceFromForecast(forecastPoints) {
+  const next24h = (Array.isArray(forecastPoints) ? forecastPoints : [])
+    .slice(0, 24)
+    .filter(
+      (p) =>
+        p &&
+        typeof p.forecast === "number" &&
+        p.forecast > 0 &&
+        typeof p.upper_bound === "number" &&
+        typeof p.lower_bound === "number"
+    )
+
+  if (next24h.length === 0) {
+    return {
+      label: "High Confidence",
+      percent: 85,
+      badgeClass:
+        "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+      barClass: "bg-emerald-500",
+      textClass: "text-emerald-700 dark:text-emerald-300",
+    }
+  }
+
+  const totalRatio = next24h.reduce(
+    (sum, p) => sum + (p.upper_bound - p.lower_bound) / p.forecast,
+    0
+  )
+  const avgBandWidthPct = (totalRatio / next24h.length) * 100
+  const percent = Math.max(0, Math.min(100, Math.round(100 - avgBandWidthPct)))
+
+  if (avgBandWidthPct < 20) {
+    return {
+      label: "High Confidence",
+      percent,
+      badgeClass:
+        "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+      barClass: "bg-emerald-500",
+      textClass: "text-emerald-700 dark:text-emerald-300",
+    }
+  }
+
+  if (avgBandWidthPct <= 40) {
+    return {
+      label: "Medium Confidence",
+      percent,
+      badgeClass:
+        "border-yellow-500/40 bg-yellow-500/15 text-yellow-800 dark:text-yellow-300",
+      barClass: "bg-yellow-500",
+      textClass: "text-yellow-700 dark:text-yellow-300",
+    }
+  }
+
+  return {
+    label: "Low Confidence",
+    percent,
+    badgeClass:
+      "border-destructive/40 bg-destructive/15 text-destructive",
+    barClass: "bg-destructive",
+    textClass: "text-destructive",
+  }
+}
+
 export function AiCopilotBanner({
   peakVolume = 0,
   averageVolume = 0,
   eventName = "Normal Seasonality",
   eventImpact = "High",
+  forecastPoints = [],
 }) {
   const [explanation, setExplanation] = React.useState(null)
   const [isLoading, setIsLoading] = React.useState(true)
+
+  const confidence = React.useMemo(
+    () => calculateConfidenceFromForecast(forecastPoints),
+    [forecastPoints]
+  )
 
   const { action, headline, isWarning } = React.useMemo(
     () => resolveInstantAction(peakVolume),
@@ -147,10 +215,39 @@ export function AiCopilotBanner({
                 </CardTitle>
                 <Badge
                   variant="outline"
-                  className="border-emerald-500/35 bg-emerald-500/15 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                  className={cn("text-xs font-medium", confidence.badgeClass)}
                 >
-                  High Confidence
+                  {confidence.label}
                 </Badge>
+                <div
+                  className="inline-flex items-center gap-1.5"
+                  title={`Model confidence: ${confidence.percent}%`}
+                >
+                  <div
+                    role="progressbar"
+                    aria-label="AI Confidence"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={confidence.percent}
+                    className="h-1.5 w-16 overflow-hidden rounded-full bg-muted"
+                  >
+                    <div
+                      className={cn(
+                        "h-full rounded-full transition-all duration-500",
+                        confidence.barClass
+                      )}
+                      style={{ width: `${confidence.percent}%` }}
+                    />
+                  </div>
+                  <span
+                    className={cn(
+                      "font-mono text-xs font-semibold",
+                      confidence.textClass
+                    )}
+                  >
+                    {confidence.percent}%
+                  </span>
+                </div>
               </div>
               <CardDescription className="mt-0.5 text-xs">
                 Real-time capacity advisory synthesized from forecast telemetry and scheduled events.

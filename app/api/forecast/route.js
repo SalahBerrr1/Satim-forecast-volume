@@ -2,13 +2,14 @@ import { NextResponse } from 'next/server';
 
 export async function GET() {
     try {
-        // Fetch from the Python FastAPI server running locally
-        const res = await fetch('http://127.0.0.1:8000/predict', {
+        // ⚠️ We added the required query parameters here
+        const url = 'http://127.0.0.1:8000/predict?bank_id=BNK_01&channel=MOBILE';
+
+        const res = await fetch(url, {
             method: 'GET',
             headers: {
                 'Content-Type': 'application/json',
             },
-            // Crucial: Prevent Next.js from caching the dynamic ML predictions
             cache: 'no-store'
         });
 
@@ -17,16 +18,17 @@ export async function GET() {
         }
 
         const data = await res.json();
+
+        // Return the real ML data to the frontend
         return NextResponse.json(data);
 
     } catch (error) {
         console.error("ML Server is down, using fallback data:", error);
 
-        // Generate a beautiful 24-hour fallback curve for testing
+        // Fallback data in case the Python server crashes during the pitch
         const historical = [];
         const forecast = [];
 
-        // Mock History (24 hours)
         for (let i = 0; i < 24; i++) {
             historical.push({
                 time: new Date(Date.now() - (24 - i) * 3600000).toISOString(),
@@ -34,7 +36,6 @@ export async function GET() {
             });
         }
 
-        // Mock Forecast (24 hours)
         for (let i = 0; i < 24; i++) {
             const vol = 1200 + Math.floor(Math.random() * 500) + (i % 5 === 0 ? 1000 : 0);
             forecast.push({

@@ -24,6 +24,31 @@ import { Skeleton } from "@/components/ui/skeleton"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
+const hourMinFmt = new Intl.DateTimeFormat("en-US", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+})
+
+const monthDayFmt = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "2-digit",
+})
+
+const monthYearFmt = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  year: "numeric",
+})
+
+function formatTickByHorizon(rawValue, horizon) {
+  if (!rawValue) return ""
+  const parsed = new Date(rawValue)
+  if (Number.isNaN(parsed.getTime())) return String(rawValue)
+  if (horizon === "24h") return hourMinFmt.format(parsed)
+  if (horizon === "1y") return monthYearFmt.format(parsed)
+  return monthDayFmt.format(parsed)
+}
+
 function formatAxisVolume(value) {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
   if (value >= 1_000) return `${Math.round(value / 1_000)}k`
@@ -46,7 +71,9 @@ function CustomTooltip({ active, payload, label }) {
   return (
     <div className="min-w-[210px] rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-md">
       <div className="mb-2 flex items-center justify-between border-b pb-1.5">
-        <span className="font-semibold text-foreground">{label}</span>
+        <span className="font-semibold text-foreground">
+          {point.date || label}
+        </span>
         <span className="text-[11px] text-muted-foreground">
           {hasHistorical && !hasForecast
             ? "Historical"
@@ -108,11 +135,13 @@ export function HistoricalForecastChart({
   loading = false,
   error = null,
   isForecastMode = false,
+  selectedHorizon = "24h",
 }) {
   const chartData = React.useMemo(
     () =>
       data.map((item) => ({
         ...item,
+        xKey: item.rawTime || item.date,
         forecast: isForecastMode ? item.forecast : null,
         lower_bound: isForecastMode ? item.lower_bound : null,
         upper_bound: isForecastMode ? item.upper_bound : null,
@@ -126,15 +155,22 @@ export function HistoricalForecastChart({
     [data, isForecastMode]
   )
 
-  const forecastStartDate = React.useMemo(() => {
+  const showDots = chartData.length <= 48
+
+  const forecastStartKey = React.useMemo(() => {
     if (!isForecastMode) return null
-    const handoff = data.find(
+    const handoff = chartData.find(
       (d) => d.historical != null && d.forecast != null
     )
-    if (handoff) return handoff.date
-    const firstForecast = data.find((d) => d.forecast != null)
-    return firstForecast?.date
-  }, [data, isForecastMode])
+    if (handoff) return handoff.xKey
+    const firstForecast = chartData.find((d) => d.forecast != null)
+    return firstForecast?.xKey
+  }, [chartData, isForecastMode])
+
+  const formatXAxisTick = React.useCallback(
+    (value) => formatTickByHorizon(value, selectedHorizon),
+    [selectedHorizon]
+  )
 
   return (
     <Card>
@@ -229,7 +265,9 @@ export function HistoricalForecastChart({
                 />
 
                 <XAxis
-                  dataKey="date"
+                  dataKey="xKey"
+                  tickFormatter={formatXAxisTick}
+                  minTickGap={28}
                   tickLine={false}
                   axisLine={false}
                   tickMargin={10}
@@ -250,9 +288,9 @@ export function HistoricalForecastChart({
 
                 <Tooltip content={<CustomTooltip />} />
 
-                {forecastStartDate && (
+                {forecastStartKey && (
                   <ReferenceLine
-                    x={forecastStartDate}
+                    x={forecastStartKey}
                     stroke="#94a3b8"
                     strokeDasharray="3 3"
                     label={{
@@ -286,7 +324,7 @@ export function HistoricalForecastChart({
                   name="Historical Volume"
                   stroke="#2563eb"
                   strokeWidth={2.5}
-                  dot={{ r: 3, fill: "#2563eb", strokeWidth: 0 }}
+                  dot={showDots ? { r: 3, fill: "#2563eb", strokeWidth: 0 } : false}
                   activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
                   isAnimationActive={false}
                 />
@@ -300,7 +338,7 @@ export function HistoricalForecastChart({
                     stroke="#f97316"
                     strokeWidth={2.5}
                     strokeDasharray="6 4"
-                    dot={{ r: 3, fill: "#f97316", strokeWidth: 0 }}
+                    dot={showDots ? { r: 3, fill: "#f97316", strokeWidth: 0 } : false}
                     activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
                     isAnimationActive={false}
                   />

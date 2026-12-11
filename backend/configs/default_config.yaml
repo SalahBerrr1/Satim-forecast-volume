@@ -1,0 +1,88 @@
+project:
+  name: "Transaction Forecast DevFest Alger 2026"
+  timezone: "Africa/Algiers"
+  utc_offset: "+01:00"
+  random_seed: 42
+
+data:
+  grain: "bank_channel"  # Official primary grain: 5 banks x 5 channels x 720h = 18,000 Nov rows
+  train_start: "2025-01-01T00:00:00+01:00"
+  train_end: "2026-10-31T23:00:00+01:00"
+  forecast_start: "2026-11-01T00:00:00+01:00"
+  forecast_end: "2026-11-30T23:00:00+01:00"
+  forecast_horizon_hours: 720
+  isolation_mode: "central_public_only"  # "central_public_only" or "bank_private"
+  backtest_enforce_as_of_time: true
+  submission_enforce_as_of_time: false  # Provided hackathon pack already covers Nov 2026 events
+
+preprocessing:
+  deduplicate_strategy: "keep_first"
+  preserve_missing_targets: true  # Never convert missing telemetry into zeros or imputed labels
+  flag_outage_windows: true
+
+features:
+  block_horizon_hours: 720  # Uniform 720h origin-anchored blocks for train/val/test parity
+  profile_window_days: 56
+  recent_window_days: 28
+  short_window_days: 7
+  include_event_proximity: true
+
+validation:
+  # Walk-forward expanding-window monthly folds (each 720h = 30 days)
+  n_folds: 4
+  fold_horizon_hours: 720
+  fold_step_hours: 720
+  min_train_months: 14
+
+models:
+  enabled:
+    - "seasonal_naive"
+    - "ridge"
+    - "hist_gbm"
+    - "lightgbm"
+    - "xgboost"
+    - "neural_mlp"
+  lightgbm:
+    n_estimators: 600
+    learning_rate: 0.04
+    num_leaves: 63
+    subsample_for_bin: 100000
+    colsample_bytree: 0.85
+    subsample: 0.85
+    min_child_samples: 30
+    n_jobs: -1
+  xgboost:
+    n_estimators: 500
+    learning_rate: 0.05
+    max_depth: 7
+    subsample: 0.85
+    colsample_bytree: 0.85
+    tree_method: "hist"
+    n_jobs: -1
+  hist_gbm:
+    max_iter: 400
+    learning_rate: 0.05
+    max_leaf_nodes: 63
+    min_samples_leaf: 30
+  ridge:
+    alpha: 10.0
+  neural_mlp:
+    hidden_dims: [192, 96, 48]
+    dropout: 0.15
+    epochs: 12
+    batch_size: 4096
+    learning_rate: 0.0015
+    weight_decay: 0.0001
+    use_gpu_if_available: true
+
+uncertainty:
+  quantiles: [0.1, 0.5, 0.9]
+  conformal_alpha: 0.20  # 80% target coverage for [P10, P90]
+
+peak_detection:
+  z_score_threshold: 2.5
+  drop_z_threshold: -2.2
+  ratio_peak_threshold: 1.45
+  ratio_drop_threshold: 0.55
+  volume_load_alert_ratio: 0.70  # alert when predicted bank-level tx_count >= 70% of capacity_tx_per_hour
+  alert_label: "pic de volume attendu"

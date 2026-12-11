@@ -18,7 +18,6 @@ import {
   normalizeAlertsList,
 } from "@/lib/api-mappers"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
-import { AiAssistantSheet } from "@/components/dashboard/ai-assistant-sheet"
 import {
   Card,
   CardContent,
@@ -405,9 +404,6 @@ export function DashboardView() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Floating AI Assistant Button + Slide-out Chat Sheet */}
-      <AiAssistantSheet />
     </div>
   )
 }

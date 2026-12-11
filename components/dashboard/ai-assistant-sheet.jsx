@@ -9,9 +9,14 @@ import {
   Copy,
   Check,
   Loader2,
+  CalendarPlus,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import {
+  DeclareEventDialog,
+  mapAiResponseToFormValues,
+} from "@/components/events/declare-event-dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -26,121 +31,14 @@ import {
 const SAMPLE_PROMPTS = [
   "I have a promo next Friday",
   "National holiday from Dec 25 to Dec 26",
-  "Champions final match this Sunday",
+  "Scheduled core banking maintenance this Sunday",
 ]
-
-function formatIsoDate(date) {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, "0")
-  const day = String(date.getDate()).padStart(2, "0")
-  return `${year}-${month}-${day}`
-}
-
-function getNextWeekday(targetDayIndex) {
-  const now = new Date()
-  const currentDay = now.getDay()
-  let diff = (targetDayIndex - currentDay + 7) % 7
-  if (diff === 0) diff = 7
-  const next = new Date(now)
-  next.setDate(now.getDate() + diff)
-  return next
-}
-
-function buildMockEventExtraction(promptText) {
-  const lower = promptText.toLowerCase()
-
-  let category = "Commercial"
-  let expectedImpact = "High"
-  let estimatedLift = "+22%"
-  let title = "Promotional Event"
-
-  if (
-    lower.includes("holiday") ||
-    lower.includes("christmas") ||
-    lower.includes("new year") ||
-    lower.includes("eid") ||
-    lower.includes("bank holiday")
-  ) {
-    category = "Holiday"
-    expectedImpact = "High"
-    estimatedLift = "+28%"
-    title = "Public Holiday Volume Event"
-  } else if (
-    lower.includes("sport") ||
-    lower.includes("match") ||
-    lower.includes("final") ||
-    lower.includes("cup") ||
-    lower.includes("derby") ||
-    lower.includes("marathon")
-  ) {
-    category = "Sports"
-    expectedImpact = "Medium"
-    estimatedLift = "+15%"
-    title = "Major Sports Event"
-  } else if (
-    lower.includes("promo") ||
-    lower.includes("sale") ||
-    lower.includes("discount") ||
-    lower.includes("campaign") ||
-    lower.includes("black friday")
-  ) {
-    category = "Commercial"
-    expectedImpact = "High"
-    estimatedLift = "+24%"
-    title = "Commercial Promo Campaign"
-  } else {
-    title =
-      promptText.trim().length > 42
-        ? `${promptText.trim().slice(0, 42)}...`
-        : promptText.trim()
-  }
-
-  let start = getNextWeekday(5) // Default to next Friday
-  let end = new Date(start)
-
-  if (lower.includes("tomorrow")) {
-    start = new Date()
-    start.setDate(start.getDate() + 1)
-    end = new Date(start)
-  } else if (lower.includes("sunday")) {
-    start = getNextWeekday(0)
-    end = new Date(start)
-  } else if (lower.includes("monday")) {
-    start = getNextWeekday(1)
-    end = new Date(start)
-  } else if (lower.includes("saturday") || lower.includes("weekend")) {
-    start = getNextWeekday(6)
-    end = new Date(start)
-    end.setDate(start.getDate() + 1)
-  } else if (lower.includes("dec 25")) {
-    const year = new Date().getFullYear()
-    start = new Date(year, 11, 25)
-    end = lower.includes("26") ? new Date(year, 11, 26) : new Date(year, 11, 25)
-  } else if (lower.includes("next week")) {
-    start = new Date()
-    start.setDate(start.getDate() + 7)
-    end = new Date(start)
-    end.setDate(start.getDate() + 2)
-  }
-
-  return {
-    title,
-    category,
-    start_date: formatIsoDate(start),
-    end_date: formatIsoDate(end),
-    status: "Pending Confirmation",
-    expected_impact: expectedImpact,
-    estimated_volume_lift: estimatedLift,
-    confidence: 0.94,
-    extracted_from: promptText.trim(),
-  }
-}
 
 const INITIAL_MESSAGES = [
   {
     id: "welcome",
     role: "assistant",
-    text: 'Describe an upcoming business event (for example, "I have a promo next Friday") and I will extract structured event details for the volume forecasting model.',
+    text: 'Describe an upcoming business event (for example, "I have a promo next Friday") and I will extract the event details and pre-fill the Declare Event form for your review.',
   },
 ]
 
@@ -150,21 +48,24 @@ export function AiAssistantSheet() {
   const [messages, setMessages] = React.useState(INITIAL_MESSAGES)
   const [isThinking, setIsThinking] = React.useState(false)
   const [copiedId, setCopiedId] = React.useState(null)
+  const [declareModalOpen, setDeclareModalOpen] = React.useState(false)
+  const [draftEventValues, setDraftEventValues] = React.useState(null)
+
   const scrollEndRef = React.useRef(null)
-  const timerRef = React.useRef(null)
   const nextIdRef = React.useRef(1)
 
   React.useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages, isThinking])
 
-  React.useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current)
-    }
+  const openDeclareModalWithData = React.useCallback((aiPayload) => {
+    const mapped = mapAiResponseToFormValues(aiPayload)
+    setDraftEventValues(mapped)
+    setOpen(false)
+    setDeclareModalOpen(true)
   }, [])
 
-  const sendMessage = (textToSend) => {
+  const sendMessage = async (textToSend) => {
     const trimmed = textToSend.trim()
     if (!trimmed || isThinking) return
 
@@ -179,18 +80,46 @@ export function AiAssistantSheet() {
     setInput("")
     setIsThinking(true)
 
-    timerRef.current = setTimeout(() => {
-      const extracted = buildMockEventExtraction(trimmed)
+    try {
+      const res = await fetch("/api/ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: trimmed }),
+      })
+
+      const payload = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(
+          payload?.error || `Failed to extract event (${res.status})`
+        )
+      }
+
       const aiId = nextIdRef.current++
       const assistantMsg = {
         id: `ai-${aiId}`,
         role: "assistant",
-        text: "Here are the extracted event details ready for your forecast schedule:",
-        json: extracted,
+        text: "I extracted the event details below and opened the Declare Event form for your review:",
+        json: payload,
       }
       setMessages((prev) => [...prev, assistantMsg])
+      openDeclareModalWithData(payload)
+    } catch (err) {
+      const errorMessage =
+        err?.message || "Could not process your request with the AI service."
+      const aiId = nextIdRef.current++
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-${aiId}`,
+          role: "assistant",
+          text: `Sorry, I couldn't extract the event: ${errorMessage}`,
+          isError: true,
+        },
+      ])
+      toast.error("AI extraction failed", { description: errorMessage })
+    } finally {
       setIsThinking(false)
-    }, 450)
+    }
   }
 
   const handleSubmit = (e) => {
@@ -280,40 +209,55 @@ export function AiAssistantSheet() {
                       "max-w-[85%] space-y-2 rounded-xl px-3.5 py-2.5 text-sm",
                       isUser
                         ? "bg-primary text-primary-foreground"
-                        : "border bg-muted/40 text-foreground"
+                        : msg.isError
+                          ? "border border-destructive/40 bg-destructive/10 text-destructive"
+                          : "border bg-muted/40 text-foreground"
                     )}
                   >
                     <p className="leading-relaxed">{msg.text}</p>
 
                     {msg.json && (
-                      <div className="overflow-hidden rounded-lg border bg-background">
-                        <div className="flex items-center justify-between border-b bg-muted/50 px-2.5 py-1.5">
-                          <span className="font-mono text-[11px] font-medium text-muted-foreground">
-                            extracted_event.json
-                          </span>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            className="h-6 gap-1 px-2 text-[11px]"
-                            onClick={() => handleCopyJson(msg.id, msg.json)}
-                          >
-                            {copiedId === msg.id ? (
-                              <>
-                                <Check className="size-3 text-emerald-600" />
-                                Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="size-3" />
-                                Copy
-                              </>
-                            )}
-                          </Button>
+                      <div className="space-y-2">
+                        <div className="overflow-hidden rounded-lg border bg-background">
+                          <div className="flex items-center justify-between border-b bg-muted/50 px-2.5 py-1.5">
+                            <span className="font-mono text-[11px] font-medium text-muted-foreground">
+                              extracted_event.json
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              className="h-6 gap-1 px-2 text-[11px]"
+                              onClick={() => handleCopyJson(msg.id, msg.json)}
+                            >
+                              {copiedId === msg.id ? (
+                                <>
+                                  <Check className="size-3 text-emerald-600" />
+                                  Copied
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="size-3" />
+                                  Copy
+                                </>
+                              )}
+                            </Button>
+                          </div>
+                          <pre className="overflow-x-auto p-2.5 font-mono text-xs leading-relaxed text-foreground">
+                            <code>{JSON.stringify(msg.json, null, 2)}</code>
+                          </pre>
                         </div>
-                        <pre className="overflow-x-auto p-2.5 font-mono text-xs leading-relaxed text-foreground">
-                          <code>{JSON.stringify(msg.json, null, 2)}</code>
-                        </pre>
+
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          className="w-full gap-1.5"
+                          onClick={() => openDeclareModalWithData(msg.json)}
+                        >
+                          <CalendarPlus className="size-3.5" />
+                          Review in Declare Event Form
+                        </Button>
                       </div>
                     )}
                   </div>
@@ -375,11 +319,23 @@ export function AiAssistantSheet() {
               disabled={!input.trim() || isThinking}
               aria-label="Send message"
             >
-              <Send className="size-4" />
+              {isThinking ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Send className="size-4" />
+              )}
             </Button>
           </form>
         </SheetContent>
       </Sheet>
+
+      {/* Pre-filled Declare Event Modal (user must review and manually click Submit) */}
+      <DeclareEventDialog
+        open={declareModalOpen}
+        onOpenChange={setDeclareModalOpen}
+        initialValues={draftEventValues}
+        description="Review the AI-extracted event details below and click Submit to save to the database."
+      />
     </>
   )
 }

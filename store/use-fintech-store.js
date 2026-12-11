@@ -4,6 +4,7 @@ import { create } from "zustand"
 
 export const useFintechStore = create((set) => ({
   alerts: [],
+  eventsRefreshKey: 0,
 
   setAlerts: (alerts) =>
     set({
@@ -20,5 +21,10 @@ export const useFintechStore = create((set) => ({
   acknowledgeAllAlerts: () =>
     set((state) => ({
       alerts: state.alerts.map((item) => ({ ...item, acknowledged: true })),
+    })),
+
+  triggerEventsRefresh: () =>
+    set((state) => ({
+      eventsRefreshKey: state.eventsRefreshKey + 1,
     })),
 }))

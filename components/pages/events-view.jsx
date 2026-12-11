@@ -2,25 +2,27 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { useForm, Controller, useWatch } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-import { z } from "zod"
 import {
   Plus,
   CalendarDays,
   Sparkles,
   ShoppingBag,
   Trophy,
+  Wrench,
   Search,
   TrendingUp,
   ClipboardCheck,
-  Loader2,
   CheckCircle2,
   XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
-import { normalizeEvent, normalizeEventsList } from "@/lib/api-mappers"
+import { useFintechStore } from "@/store/use-fintech-store"
+import { normalizeEventsList } from "@/lib/api-mappers"
+import {
+  DeclareEventDialog,
+  EVENT_CATEGORIES,
+} from "@/components/events/declare-event-dialog"
 import {
   Card,
   CardContent,
@@ -36,78 +38,31 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-
-const CATEGORIES = ["Holiday", "Commercial", "Sports"]
-const IMPACT_LEVELS = ["High", "Medium", "Low"]
-
-const declareEventSchema = z
-  .object({
-    title: z
-      .string()
-      .trim()
-      .min(5, "Title must be at least 5 characters."),
-    startDate: z.string().min(1, "Start Date is required."),
-    endDate: z.string().optional().default(""),
-    category: z.enum(["Holiday", "Commercial", "Sports"], {
-      error: "Please select a category.",
-    }),
-    impact: z.enum(["High", "Medium", "Low"]),
-  })
-  .refine(
-    (data) =>
-      !data.startDate || !data.endDate || data.endDate >= data.startDate,
-    {
-      message: "End Date must be on or after Start Date.",
-      path: ["endDate"],
-    }
-  )
-
-const DEFAULT_FORM_VALUES = {
-  title: "",
-  startDate: "",
-  endDate: "",
-  category: "Holiday",
-  impact: "High",
-}
 
 const CATEGORY_META = {
   Holiday: {
     icon: Sparkles,
     badgeClass:
       "bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-300",
-    defaultImpact: "High",
   },
   Commercial: {
     icon: ShoppingBag,
     badgeClass:
       "bg-blue-500/10 text-blue-700 border-blue-500/20 dark:text-blue-300",
-    defaultImpact: "High",
   },
   Sports: {
     icon: Trophy,
     badgeClass:
       "bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-300",
-    defaultImpact: "Medium",
+  },
+  Maintenance: {
+    icon: Wrench,
+    badgeClass:
+      "bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-300",
   },
 }
 
@@ -162,11 +117,11 @@ function getImpactVariant(impact) {
 
 export function EventsView() {
   const { role, roleConfig } = useRole()
+  const eventsRefreshKey = useFintechStore((state) => state.eventsRefreshKey)
 
   const [events, setEvents] = React.useState([])
   const [isLoading, setIsLoading] = React.useState(true)
   const [error, setError] = React.useState(null)
-  const [isSubmitting, setIsSubmitting] = React.useState(false)
 
   const isCentralAdmin = role === "Central Admin"
   const canDeclareEvent = !isCentralAdmin
@@ -204,7 +159,7 @@ export function EventsView() {
 
     loadEvents()
     return () => controller.abort()
-  }, [reloadKey])
+  }, [reloadKey, eventsRefreshKey])
 
   const handleRetry = () => {
     setIsLoading(true)
@@ -212,75 +167,14 @@ export function EventsView() {
     setReloadKey((prev) => prev + 1)
   }
 
-  const {
-    register,
-    control,
-    handleSubmit,
-    setValue,
-    getValues,
-    reset,
-    formState: { errors },
-  } = useForm({
-    resolver: zodResolver(declareEventSchema),
-    defaultValues: DEFAULT_FORM_VALUES,
-  })
-
-  const watchedStartDate = useWatch({ control, name: "startDate" })
-
-  const handleOpenChange = (open) => {
-    setDialogOpen(open)
-    if (!open) {
-      reset(DEFAULT_FORM_VALUES)
+  const handleEventCreated = (createdEvent, values) => {
+    if (createdEvent) {
+      setEvents((prev) => [createdEvent, ...prev])
     }
-  }
-
-  const onSubmit = async (values) => {
-    const resolvedEndDate = values.endDate || values.startDate
-    setIsSubmitting(true)
-
-    try {
-      const res = await fetch("/api/events", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: values.title.trim(),
-          start_time: values.startDate,
-          end_time: resolvedEndDate,
-          category: values.category,
-          impact: values.impact,
-        }),
-      })
-
-      const payload = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        throw new Error(payload?.error || `Failed to declare event (${res.status})`)
-      }
-
-      const createdRaw = Array.isArray(payload) ? payload[0] : payload
-      const createdEvent = normalizeEvent(createdRaw)
-      if (createdEvent) {
-        setEvents((prev) => [createdEvent, ...prev])
-      }
-
-      if (categoryFilter !== "All" && categoryFilter !== values.category) {
-        setCategoryFilter("All")
-      }
-      setSearchQuery("")
-      reset(DEFAULT_FORM_VALUES)
-      setDialogOpen(false)
-
-      toast.success("Event Declared Successfully", {
-        description: `"${values.title.trim()}" has been added to the events list.`,
-      })
-
-      setReloadKey((prev) => prev + 1)
-    } catch (err) {
-      toast.error("Unable to declare event", {
-        description: err?.message || "Please try again.",
-      })
-    } finally {
-      setIsSubmitting(false)
+    if (categoryFilter !== "All" && categoryFilter !== values.category) {
+      setCategoryFilter("All")
     }
+    setSearchQuery("")
   }
 
   const handleEventDecision = (event, nextStatus) => {
@@ -299,8 +193,6 @@ export function EventsView() {
       })
     }
   }
-
-  const startDateRegister = register("startDate")
 
   const roleScopedEvents = React.useMemo(() => {
     if (isCentralAdmin) return events
@@ -328,7 +220,7 @@ export function EventsView() {
   }, [roleScopedEvents, categoryFilter, searchQuery])
 
   const categoryCounts = React.useMemo(() => {
-    return CATEGORIES.reduce((acc, cat) => {
+    return EVENT_CATEGORIES.reduce((acc, cat) => {
       acc[cat] = roleScopedEvents.filter((e) => e.category === cat).length
       return acc
     }, {})
@@ -391,7 +283,7 @@ export function EventsView() {
 
             {/* Category filter chips */}
             <div className="flex flex-wrap items-center gap-1.5">
-              {["All", ...CATEGORIES].map((cat) => (
+              {["All", ...EVENT_CATEGORIES].map((cat) => (
                 <Button
                   key={cat}
                   type="button"
@@ -419,7 +311,11 @@ export function EventsView() {
                     <TableHead>Category</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className={canApproveEvents ? "text-right" : "pr-4 text-right"}>
+                    <TableHead
+                      className={
+                        canApproveEvents ? "text-right" : "pr-4 text-right"
+                      }
+                    >
                       Impact
                     </TableHead>
                     {canApproveEvents && (
@@ -446,7 +342,11 @@ export function EventsView() {
                         <TableCell>
                           <Skeleton className="h-5 w-20 rounded-full" />
                         </TableCell>
-                        <TableCell className={canApproveEvents ? "text-right" : "pr-4 text-right"}>
+                        <TableCell
+                          className={
+                            canApproveEvents ? "text-right" : "pr-4 text-right"
+                          }
+                        >
                           <Skeleton className="ml-auto h-5 w-16 rounded-full" />
                         </TableCell>
                         {canApproveEvents && (
@@ -461,7 +361,10 @@ export function EventsView() {
                     ))
                   ) : error ? (
                     <TableRow>
-                      <TableCell colSpan={tableColSpan} className="h-28 text-center">
+                      <TableCell
+                        colSpan={tableColSpan}
+                        className="h-28 text-center"
+                      >
                         <div className="flex flex-col items-center gap-2">
                           <p className="text-sm text-destructive">{error}</p>
                           <Button
@@ -525,7 +428,13 @@ export function EventsView() {
                             </Badge>
                           </TableCell>
 
-                          <TableCell className={canApproveEvents ? "text-right" : "pr-4 text-right"}>
+                          <TableCell
+                            className={
+                              canApproveEvents
+                                ? "text-right"
+                                : "pr-4 text-right"
+                            }
+                          >
                             <div className="inline-flex items-center justify-end gap-2">
                               {event.expectedLift && (
                                 <span className="font-mono text-xs text-muted-foreground">
@@ -597,7 +506,7 @@ export function EventsView() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              {CATEGORIES.map((cat) => {
+              {EVENT_CATEGORIES.map((cat) => {
                 const meta = CATEGORY_META[cat]
                 const Icon = meta.icon
                 return (
@@ -637,7 +546,7 @@ export function EventsView() {
             <CardContent className="space-y-3">
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {canDeclareEvent
-                  ? "Declare upcoming holidays, commercial promotions, or major sports events to update the volume schedule."
+                  ? "Declare upcoming holidays, commercial promotions, maintenance windows, or major sports events to update the volume schedule."
                   : "As Central Admin, you oversee declared events across all member banks and review submissions in the Approvals queue."}
               </p>
               {canDeclareEvent ? (
@@ -669,167 +578,11 @@ export function EventsView() {
 
       {/* Declare New Event Dialog (Modal) — hidden for Central Admin */}
       {canDeclareEvent && (
-        <Dialog open={dialogOpen} onOpenChange={handleOpenChange}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Declare New Event</DialogTitle>
-              <DialogDescription>
-                Submit a new calendar event to the backend for forecast integration.
-              </DialogDescription>
-            </DialogHeader>
-
-            <form
-              onSubmit={handleSubmit(onSubmit)}
-              noValidate
-              className="flex flex-col gap-4"
-            >
-              <div className="grid gap-1.5">
-                <Label htmlFor="event-title">Title</Label>
-                <Input
-                  id="event-title"
-                  placeholder="e.g., New Year Retail Surge"
-                  aria-invalid={!!errors.title}
-                  {...register("title")}
-                />
-                {errors.title && (
-                  <p className="text-xs font-medium text-red-600 dark:text-red-400">
-                    {errors.title.message}
-                  </p>
-                )}
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="event-start-date">Start Date</Label>
-                  <Input
-                    id="event-start-date"
-                    type="date"
-                    aria-invalid={!!errors.startDate}
-                    {...startDateRegister}
-                    onChange={(e) => {
-                      startDateRegister.onChange(e)
-                      const nextStart = e.target.value
-                      const currentEnd = getValues("endDate")
-                      if (nextStart && (!currentEnd || currentEnd < nextStart)) {
-                        setValue("endDate", nextStart, { shouldValidate: true })
-                      }
-                    }}
-                  />
-                  {errors.startDate && (
-                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
-                      {errors.startDate.message}
-                    </p>
-                  )}
-                </div>
-
-                <div className="grid gap-1.5">
-                  <Label htmlFor="event-end-date">End Date</Label>
-                  <Input
-                    id="event-end-date"
-                    type="date"
-                    min={watchedStartDate || undefined}
-                    aria-invalid={!!errors.endDate}
-                    {...register("endDate")}
-                  />
-                  {errors.endDate && (
-                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
-                      {errors.endDate.message}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor="event-category">Category</Label>
-                  <Controller
-                    control={control}
-                    name="category"
-                    render={({ field }) => (
-                      <Select
-                        value={field.value}
-                        onValueChange={(nextCategory) => {
-                          field.onChange(nextCategory)
-                          const meta = CATEGORY_META[nextCategory]
-                          if (meta) {
-                            setValue("impact", meta.defaultImpact)
-                          }
-                        }}
-                      >
-                        <SelectTrigger
-                          id="event-category"
-                          className="w-full"
-                          aria-invalid={!!errors.category}
-                        >
-                          <SelectValue placeholder="Select category" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {CATEGORIES.map((cat) => (
-                            <SelectItem key={cat} value={cat}>
-                              {cat}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  />
-                  {errors.category && (
-                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
-                      {errors.category.message}
-                    </p>
-                  )}
-                </div>
-
-                <div className="grid gap-1.5">
-                  <Label htmlFor="event-impact">Expected Impact</Label>
-                  <Controller
-                    control={control}
-                    name="impact"
-                    render={({ field }) => (
-                      <Select
-                        value={field.value}
-                        onValueChange={field.onChange}
-                      >
-                        <SelectTrigger id="event-impact" className="w-full">
-                          <SelectValue placeholder="Select impact" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {IMPACT_LEVELS.map((level) => (
-                            <SelectItem key={level} value={level}>
-                              {level}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    )}
-                  />
-                  {errors.impact && (
-                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
-                      {errors.impact.message}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <DialogFooter className="mt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={isSubmitting}
-                  onClick={() => handleOpenChange(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting && (
-                    <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                  )}
-                  Add Event
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+        <DeclareEventDialog
+          open={dialogOpen}
+          onOpenChange={setDialogOpen}
+          onEventCreated={handleEventCreated}
+        />
       )}
     </div>
   )

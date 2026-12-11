@@ -4,6 +4,7 @@ import * as React from "react"
 import { usePathname } from "next/navigation"
 import { Sidebar, SidebarContent } from "@/components/layout/sidebar"
 import { Topbar } from "@/components/layout/topbar"
+import { AiAssistantSheet } from "@/components/dashboard/ai-assistant-sheet"
 import {
   Sheet,
   SheetContent,
@@ -55,6 +56,9 @@ function DashboardShell({ children }) {
           <div className="mx-auto w-full max-w-7xl">{children}</div>
         </main>
       </div>
+
+      {/* Global Floating AI Assistant */}
+      <AiAssistantSheet />
     </div>
   )
 }

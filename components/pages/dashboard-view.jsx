@@ -27,6 +27,7 @@ import {
   normalizeEventsList,
 } from "@/lib/api-mappers"
 import { applyEventSimulation } from "@/lib/event-simulation"
+import { getRiskLevel } from "@/lib/risk-classification"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
 import { EventImpactDonutChart } from "@/components/charts/event-impact-donut-chart"
 import { BankVolumeBarChart } from "@/components/charts/bank-volume-bar-chart"
@@ -396,6 +397,15 @@ export function DashboardView() {
     )
     return Math.round(total / historicalPoints.length)
   }, [historicalPoints])
+
+  const networkRisk = React.useMemo(
+    () =>
+      getRiskLevel(
+        isForecastMode ? peakVolume : (latestHistorical?.historical ?? 0),
+        averageVolume
+      ),
+    [isForecastMode, peakVolume, latestHistorical, averageVolume]
+  )
 
   const totalForecastedVolume = React.useMemo(
     () =>
@@ -793,6 +803,27 @@ export function DashboardView() {
           </Button>
         </div>
       )}
+
+      {/* Current Network Risk Status Indicator above Main Chart */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-xs">
+        <div className="flex items-center gap-2.5">
+          <span
+            className={`size-3 rounded-full ${networkRisk.color} ${
+              networkRisk.level === "Critical" ? "animate-ping" : ""
+            }`}
+          />
+          <span className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
+            Current Network Risk:{" "}
+            <span className={networkRisk.text}>{networkRisk.level}</span>
+          </span>
+        </div>
+        <Badge
+          variant="outline"
+          className={`text-xs font-semibold ${networkRisk.badgeClass}`}
+        >
+          {networkRisk.level} Risk
+        </Badge>
+      </div>
 
       {/* Main Historical vs Forecast Chart */}
       <div id="pdf-main-chart">

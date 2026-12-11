@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { getRiskLevel } from "@/lib/risk-classification"
 import {
   Card,
   CardContent,
@@ -132,6 +133,11 @@ export function AiCopilotBanner({
   const confidence = React.useMemo(
     () => calculateConfidenceFromForecast(forecastPoints),
     [forecastPoints]
+  )
+
+  const risk = React.useMemo(
+    () => getRiskLevel(peakVolume, averageVolume),
+    [peakVolume, averageVolume]
   )
 
   const { action, headline, isWarning } = React.useMemo(
@@ -269,16 +275,24 @@ export function AiCopilotBanner({
             <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-foreground">
               {numberFormatter.format(peakVolume)} tx
             </p>
-            <p
-              className={cn(
-                "mt-1 text-xs font-semibold",
-                pctVsAverage > 0
-                  ? "text-red-600 dark:text-red-400"
-                  : "text-emerald-600 dark:text-emerald-400"
-              )}
-            >
-              {formattedPct} vs Average
-            </p>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <span
+                className={cn(
+                  "text-xs font-semibold",
+                  pctVsAverage > 0
+                    ? "text-red-600 dark:text-red-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                )}
+              >
+                {formattedPct} vs Average
+              </span>
+              <Badge
+                variant="outline"
+                className={cn("text-[10px] font-semibold", risk.badgeClass)}
+              >
+                {risk.level} Risk
+              </Badge>
+            </div>
           </div>
 
           {/* Box 2: Historical Average */}
@@ -336,6 +350,9 @@ export function AiCopilotBanner({
             </div>
           ) : (
             <p className="text-sm leading-relaxed text-foreground/90">
+              <strong className={cn("font-semibold", risk.text)}>
+                Classification: {risk.level} Risk.
+              </strong>{" "}
               {explanation}
             </p>
           )}

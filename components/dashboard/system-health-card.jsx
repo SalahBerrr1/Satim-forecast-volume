@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Server, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { getRiskLevel } from "@/lib/risk-classification"
 import {
   Card,
   CardContent,
@@ -34,55 +35,64 @@ function HealthProgressBar({ value, indicatorClassName, label }) {
   )
 }
 
-function getHealthMetrics(maxVolume) {
-  if (maxVolume > 2000) {
+function getHealthMetricsFromRisk(risk) {
+  if (risk.level === "Critical" || risk.level === "High") {
     return {
-      statusLabel: "Critical",
+      statusLabel: `${risk.level} Risk`,
       statusVariant: "destructive",
-      cpuPercent: 90,
+      cpuPercent: risk.level === "Critical" ? 95 : 85,
       cpuBarClass: "bg-destructive",
       cpuTextClass: "text-destructive",
-      latencyPercent: 90,
-      latencyText: "450 ms",
+      latencyPercent: risk.level === "Critical" ? 95 : 85,
+      latencyText: risk.level === "Critical" ? "480 ms" : "390 ms",
       latencyBarClass: "bg-destructive",
       latencyTextClass: "text-destructive",
       showWarning: true,
     }
   }
 
-  if (maxVolume < 1500) {
+  if (risk.level === "Medium") {
     return {
-      statusLabel: "Healthy",
-      statusVariant: "secondary",
-      cpuPercent: 30,
-      cpuBarClass: "bg-emerald-500",
-      cpuTextClass: "text-emerald-600 dark:text-emerald-400",
-      latencyPercent: 20,
-      latencyText: "50 ms",
-      latencyBarClass: "bg-emerald-500",
-      latencyTextClass: "text-emerald-600 dark:text-emerald-400",
+      statusLabel: "Medium Risk",
+      statusVariant: "outline",
+      cpuPercent: 60,
+      cpuBarClass: "bg-yellow-500",
+      cpuTextClass: "text-yellow-600 dark:text-yellow-400",
+      latencyPercent: 50,
+      latencyText: "200 ms",
+      latencyBarClass: "bg-yellow-500",
+      latencyTextClass: "text-yellow-600 dark:text-yellow-400",
       showWarning: false,
     }
   }
 
   return {
-    statusLabel: "Elevated",
-    statusVariant: "outline",
-    cpuPercent: 60,
-    cpuBarClass: "bg-yellow-500",
-    cpuTextClass: "text-yellow-600 dark:text-yellow-400",
-    latencyPercent: 50,
-    latencyText: "200 ms",
-    latencyBarClass: "bg-yellow-500",
-    latencyTextClass: "text-yellow-600 dark:text-yellow-400",
+    statusLabel: "Low Risk",
+    statusVariant: "secondary",
+    cpuPercent: 30,
+    cpuBarClass: "bg-green-500",
+    cpuTextClass: "text-green-600 dark:text-green-400",
+    latencyPercent: 20,
+    latencyText: "50 ms",
+    latencyBarClass: "bg-green-500",
+    latencyTextClass: "text-green-600 dark:text-green-400",
     showWarning: false,
   }
 }
 
-export function SystemHealthCard({ maxVolume = 0, isForecastMode = false }) {
+export function SystemHealthCard({
+  maxVolume = 0,
+  averageVolume = 1200,
+  isForecastMode = false,
+}) {
+  const risk = React.useMemo(
+    () => getRiskLevel(maxVolume, averageVolume),
+    [maxVolume, averageVolume]
+  )
+
   const metrics = React.useMemo(
-    () => getHealthMetrics(maxVolume),
-    [maxVolume]
+    () => getHealthMetricsFromRisk(risk),
+    [risk]
   )
 
   return (

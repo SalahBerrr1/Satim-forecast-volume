@@ -11,6 +11,7 @@ import {
   CartesianGrid,
   Tooltip,
   ReferenceLine,
+  ReferenceArea,
 } from "recharts"
 import {
   Card,
@@ -21,6 +22,7 @@ import {
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import { getRiskLevel } from "@/lib/risk-classification"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
@@ -49,7 +51,7 @@ function formatAxisVolume(value) {
   return String(value)
 }
 
-function CustomTooltip({ active, payload, label }) {
+function CustomTooltip({ active, payload, label, historicalAverage = 0 }) {
   if (!active || !payload || payload.length === 0) return null
 
   const point = payload[0]?.payload
@@ -62,9 +64,17 @@ function CustomTooltip({ active, payload, label }) {
     point.upper_bound != null &&
     point.lower_bound !== point.upper_bound
 
+  const activeVolume =
+    point.forecast ?? point.historical ?? payload[0]?.value ?? null
+
+  const risk =
+    activeVolume != null && historicalAverage > 0
+      ? getRiskLevel(activeVolume, historicalAverage)
+      : null
+
   return (
-    <div className="min-w-[210px] rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-md">
-      <div className="mb-2 flex items-center justify-between border-b pb-1.5">
+    <div className="min-w-[230px] rounded-lg border bg-popover p-3 text-xs text-popover-foreground shadow-md">
+      <div className="mb-2 flex items-center justify-between gap-2 border-b pb-1.5">
         <span className="font-semibold text-foreground">
           {point.date || label}
         </span>
@@ -85,7 +95,7 @@ function CustomTooltip({ active, payload, label }) {
               Historical Volume
             </span>
             <span className="font-mono font-semibold text-foreground">
-              {numberFormatter.format(point.historical)}
+              {numberFormatter.format(point.historical)} tx
             </span>
           </div>
         )}
@@ -97,8 +107,24 @@ function CustomTooltip({ active, payload, label }) {
               Forecast Volume
             </span>
             <span className="font-mono font-semibold text-foreground">
-              {numberFormatter.format(point.forecast)}
+              {numberFormatter.format(point.forecast)} tx
             </span>
+          </div>
+        )}
+
+        {risk && (
+          <div className="flex items-center justify-between gap-4 pt-1">
+            <span className="text-muted-foreground">Risk Level</span>
+            <Badge
+              variant="outline"
+              className={`h-5 px-2 text-[10px] font-semibold ${risk.badgeClass}`}
+            >
+              {risk.level} (
+              {risk.increase >= 0
+                ? `+${Math.round(risk.increase)}%`
+                : `${Math.round(risk.increase)}%`}
+              )
+            </Badge>
           </div>
         )}
 
@@ -150,6 +176,22 @@ export function HistoricalForecastChart({
   )
 
   const showDots = chartData.length <= 48
+
+  const historicalAverage = React.useMemo(() => {
+    const histPoints = data.filter((d) => typeof d.historical === "number")
+    if (histPoints.length === 0) return 0
+    const sum = histPoints.reduce((acc, p) => acc + p.historical, 0)
+    return Math.round(sum / histPoints.length)
+  }, [data])
+
+  const riskThresholds = React.useMemo(() => {
+    if (!historicalAverage) return null
+    return {
+      medium: Math.round(historicalAverage * 1.2),
+      high: Math.round(historicalAverage * 1.5),
+      critical: Math.round(historicalAverage * 2.0),
+    }
+  }, [historicalAverage])
 
   const forecastStartKey = React.useMemo(() => {
     if (!isForecastMode) return null
@@ -252,6 +294,12 @@ export function HistoricalForecastChart({
                   </linearGradient>
                 </defs>
 
+                {/* Fixed Colored Risk Background Zones (rendered behind grid & data lines) */}
+                <ReferenceArea y1={0} y2={1000} fill="#22c55e" fillOpacity={0.05} />
+                <ReferenceArea y1={1000} y2={2000} fill="#eab308" fillOpacity={0.05} />
+                <ReferenceArea y1={2000} y2={3000} fill="#f97316" fillOpacity={0.05} />
+                <ReferenceArea y1={3000} y2={4000} fill="#ef4444" fillOpacity={0.08} />
+
                 <CartesianGrid
                   strokeDasharray="3 3"
                   vertical={false}
@@ -277,10 +325,14 @@ export function HistoricalForecastChart({
                   width={48}
                   fontSize={12}
                   className="fill-muted-foreground"
-                  domain={["auto", "auto"]}
+                  domain={[0, (dataMax) => Math.max(4000, dataMax)]}
                 />
 
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip
+                  content={
+                    <CustomTooltip historicalAverage={historicalAverage} />
+                  }
+                />
 
                 {forecastStartKey && (
                   <ReferenceLine
@@ -294,6 +346,48 @@ export function HistoricalForecastChart({
                       fontSize: 11,
                     }}
                   />
+                )}
+
+                {/* Horizontal Risk Classification Threshold Boundaries (Forecast Mode only) */}
+                {isForecastMode && riskThresholds && (
+                  <>
+                    <ReferenceLine
+                      y={riskThresholds.medium}
+                      stroke="#eab308"
+                      strokeDasharray="4 4"
+                      strokeOpacity={0.85}
+                      label={{
+                        value: "Medium",
+                        position: "insideTopLeft",
+                        fill: "#ca8a04",
+                        fontSize: 10,
+                      }}
+                    />
+                    <ReferenceLine
+                      y={riskThresholds.high}
+                      stroke="#f97316"
+                      strokeDasharray="4 4"
+                      strokeOpacity={0.85}
+                      label={{
+                        value: "High",
+                        position: "insideTopLeft",
+                        fill: "#ea580c",
+                        fontSize: 10,
+                      }}
+                    />
+                    <ReferenceLine
+                      y={riskThresholds.critical}
+                      stroke="#ef4444"
+                      strokeDasharray="4 4"
+                      strokeOpacity={0.9}
+                      label={{
+                        value: "Critical",
+                        position: "insideTopLeft",
+                        fill: "#dc2626",
+                        fontSize: 10,
+                      }}
+                    />
+                  </>
                 )}
 
                 {/* Shaded uncertainty area between lower_bound and upper_bound */}
@@ -345,6 +439,41 @@ export function HistoricalForecastChart({
             </ResponsiveContainer>
           </div>
         )}
+
+        {/* Risk Classification Threshold Legend (Absolute Numbers) */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-green-500" />
+              {riskThresholds
+                ? `Low Risk (< ${numberFormatter.format(riskThresholds.medium)} tx)`
+                : "Low Risk (< 20% spike)"}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-yellow-500" />
+              {riskThresholds
+                ? `Medium Risk (${numberFormatter.format(riskThresholds.medium)} - ${numberFormatter.format(riskThresholds.high)} tx)`
+                : "Medium Risk (20-50% spike)"}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-orange-500" />
+              {riskThresholds
+                ? `High Risk (${numberFormatter.format(riskThresholds.high)} - ${numberFormatter.format(riskThresholds.critical)} tx)`
+                : "High Risk (50-100% spike)"}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-2.5 rounded-full bg-red-500" />
+              {riskThresholds
+                ? `Critical Risk (> ${numberFormatter.format(riskThresholds.critical)} tx)`
+                : "Critical Risk (> 100% spike)"}
+            </span>
+          </div>
+          {historicalAverage > 0 && (
+            <span className="font-mono text-[11px]">
+              Baseline Avg: {numberFormatter.format(historicalAverage)} tx
+            </span>
+          )}
+        </div>
       </CardContent>
     </Card>
   )

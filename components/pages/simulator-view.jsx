@@ -105,6 +105,13 @@ export function SimulatorView() {
     return Math.round(peak.forecast ?? 0)
   }, [forecastPoints])
 
+  const averageVolume = React.useMemo(() => {
+    const hist = simulatedForecastData.filter((d) => d.historical != null)
+    if (hist.length === 0) return 1200
+    const sum = hist.reduce((acc, p) => acc + (p.historical ?? 0), 0)
+    return Math.round(sum / hist.length)
+  }, [simulatedForecastData])
+
   return (
     <div className="flex flex-col gap-6">
       {/* Page Header */}
@@ -231,6 +238,7 @@ export function SimulatorView() {
 
         <SystemHealthCard
           maxVolume={peakVolume}
+          averageVolume={averageVolume}
           isForecastMode={isForecastMode}
         />
       </div>

@@ -185,13 +185,43 @@ export function HistoricalForecastChart({
   }, [data])
 
   const riskThresholds = React.useMemo(() => {
-    if (!historicalAverage) return null
+    if (!historicalAverage) {
+      return { medium: 1000, high: 2000, critical: 3000 }
+    }
     return {
       medium: Math.round(historicalAverage * 1.2),
       high: Math.round(historicalAverage * 1.5),
       critical: Math.round(historicalAverage * 2.0),
     }
   }, [historicalAverage])
+
+  const yAxisMax = React.useMemo(() => {
+    const values = chartData.flatMap((d) => {
+      const nums = []
+      if (typeof d.historical === "number") nums.push(d.historical)
+      if (isForecastMode) {
+        if (typeof d.upper_bound === "number") {
+          nums.push(d.upper_bound)
+        } else if (typeof d.forecast === "number") {
+          nums.push(d.forecast)
+        }
+      }
+      return nums
+    })
+    const chartMax = values.length > 0 ? Math.max(...values) : 1000
+    return Math.ceil(chartMax * 1.1)
+  }, [chartData, isForecastMode])
+
+  const yAxisTicks = React.useMemo(() => {
+    const candidates = [
+      0,
+      riskThresholds.medium,
+      riskThresholds.high,
+      riskThresholds.critical,
+      yAxisMax,
+    ].filter((val) => val >= 0 && val <= yAxisMax)
+    return Array.from(new Set(candidates)).sort((a, b) => a - b)
+  }, [riskThresholds, yAxisMax])
 
   const forecastStartKey = React.useMemo(() => {
     if (!isForecastMode) return null
@@ -206,6 +236,74 @@ export function HistoricalForecastChart({
   const formatXAxisTick = React.useCallback(
     (value) => formatTickByHorizon(value, selectedHorizon),
     [selectedHorizon]
+  )
+
+  const renderHistoricalDot = React.useCallback(
+    (dotProps) => {
+      const { cx, cy, payload, index } = dotProps
+      if (cx == null || cy == null || payload?.historical == null) return null
+      const isCritical =
+        riskThresholds && payload.historical > riskThresholds.critical
+      if (isCritical) {
+        return (
+          <circle
+            key={`hist-crit-${index}`}
+            cx={cx}
+            cy={cy}
+            r={5.5}
+            fill="#ef4444"
+            stroke="#ffffff"
+            strokeWidth={2}
+          />
+        )
+      }
+      if (!showDots) return null
+      return (
+        <circle
+          key={`hist-dot-${index}`}
+          cx={cx}
+          cy={cy}
+          r={3}
+          fill="#2563eb"
+          strokeWidth={0}
+        />
+      )
+    },
+    [riskThresholds, showDots]
+  )
+
+  const renderForecastDot = React.useCallback(
+    (dotProps) => {
+      const { cx, cy, payload, index } = dotProps
+      if (cx == null || cy == null || payload?.forecast == null) return null
+      const isCritical =
+        riskThresholds && payload.forecast > riskThresholds.critical
+      if (isCritical) {
+        return (
+          <circle
+            key={`fcst-crit-${index}`}
+            cx={cx}
+            cy={cy}
+            r={5}
+            fill="#ef4444"
+            stroke="#ffffff"
+            strokeWidth={2}
+          />
+        )
+      }
+      if (!showDots) return null
+      return (
+        <circle
+          key={`fcst-dot-${index}`}
+          cx={cx}
+          cy={cy}
+          r={3}
+          fill="#f97316"
+          strokeWidth={0}
+        />
+      )
+    },
+    [riskThresholds, showDots]
   )
 
   return (
@@ -294,16 +392,42 @@ export function HistoricalForecastChart({
                   </linearGradient>
                 </defs>
 
-                {/* Fixed Colored Risk Background Zones (rendered behind grid & data lines) */}
-                <ReferenceArea y1={0} y2={1000} fill="#22c55e" fillOpacity={0.05} />
-                <ReferenceArea y1={1000} y2={2000} fill="#eab308" fillOpacity={0.05} />
-                <ReferenceArea y1={2000} y2={3000} fill="#f97316" fillOpacity={0.05} />
-                <ReferenceArea y1={3000} y2={4000} fill="#ef4444" fillOpacity={0.08} />
+                {/* Colored Risk Background Zones clamped cleanly to yAxisMax */}
+                <ReferenceArea
+                  y1={0}
+                  y2={Math.min(riskThresholds.medium, yAxisMax)}
+                  fill="#22c55e"
+                  fillOpacity={0.1}
+                />
+                {yAxisMax > riskThresholds.medium && (
+                  <ReferenceArea
+                    y1={riskThresholds.medium}
+                    y2={Math.min(riskThresholds.high, yAxisMax)}
+                    fill="#eab308"
+                    fillOpacity={0.15}
+                  />
+                )}
+                {yAxisMax > riskThresholds.high && (
+                  <ReferenceArea
+                    y1={riskThresholds.high}
+                    y2={Math.min(riskThresholds.critical, yAxisMax)}
+                    fill="#f97316"
+                    fillOpacity={0.2}
+                  />
+                )}
+                {yAxisMax > riskThresholds.critical && (
+                  <ReferenceArea
+                    y1={riskThresholds.critical}
+                    y2={yAxisMax}
+                    fill="#ef4444"
+                    fillOpacity={0.25}
+                  />
+                )}
 
                 <CartesianGrid
                   strokeDasharray="3 3"
                   vertical={false}
-                  className="stroke-border"
+                  stroke="rgba(148, 163, 184, 0.35)"
                 />
 
                 <XAxis
@@ -322,10 +446,12 @@ export function HistoricalForecastChart({
                   tickLine={false}
                   axisLine={false}
                   tickMargin={8}
-                  width={48}
+                  width={52}
                   fontSize={12}
                   className="fill-muted-foreground"
-                  domain={[0, (dataMax) => Math.max(4000, dataMax)]}
+                  domain={[0, yAxisMax]}
+                  ticks={yAxisTicks}
+                  allowDataOverflow={false}
                 />
 
                 <Tooltip
@@ -407,14 +533,14 @@ export function HistoricalForecastChart({
                   />
                 )}
 
-                {/* Historical volume as solid blue line */}
+                {/* Historical volume as solid blue line (Critical spikes highlighted with red dot) */}
                 <Line
                   type="monotone"
                   dataKey="historical"
                   name="Historical Volume"
                   stroke="#2563eb"
                   strokeWidth={2.5}
-                  dot={showDots ? { r: 3, fill: "#2563eb", strokeWidth: 0 } : false}
+                  dot={renderHistoricalDot}
                   activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
                   isAnimationActive={false}
                 />
@@ -428,7 +554,7 @@ export function HistoricalForecastChart({
                     stroke="#f97316"
                     strokeWidth={2.5}
                     strokeDasharray="6 4"
-                    dot={showDots ? { r: 3, fill: "#f97316", strokeWidth: 0 } : false}
+                    dot={renderForecastDot}
                     activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
                     isAnimationActive={true}
                     animationDuration={650}

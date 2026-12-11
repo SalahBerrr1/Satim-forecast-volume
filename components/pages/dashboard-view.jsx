@@ -26,7 +26,10 @@ import {
   normalizeAlertsList,
   normalizeEventsList,
 } from "@/lib/api-mappers"
-import { applyEventSimulation } from "@/lib/event-simulation"
+import {
+  applyEventSimulation,
+  injectHistoricalCriticalSpike,
+} from "@/lib/event-simulation"
 import { getRiskLevel } from "@/lib/risk-classification"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
 import { EventImpactDonutChart } from "@/components/charts/event-impact-donut-chart"
@@ -338,16 +341,17 @@ export function DashboardView() {
 
   const horizonScopedData = React.useMemo(() => {
     const limit = HORIZON_LIMITS[selectedHorizon] ?? 24
-    const hist = forecastData.filter((d) => d.historical != null)
-    const fcst = forecastData
+    const spikedData = injectHistoricalCriticalSpike(forecastData, 2.5)
+    const hist = spikedData.filter((d) => d.historical != null)
+    const fcst = spikedData
       .filter((d) => d.forecast != null && d.historical == null)
       .slice(0, limit)
     return [...hist, ...fcst]
   }, [forecastData, selectedHorizon])
 
-  // Live Simulation: apply +40% (1.4x) spike to the next 24h when a High-impact event was added
+  // Live Simulation: apply 2.5x (+150%) spike to the next 24h when a High-impact event was added
   const simulatedHorizonData = React.useMemo(
-    () => applyEventSimulation(horizonScopedData, sessionEvents, 1.4),
+    () => applyEventSimulation(horizonScopedData, sessionEvents, 2.5),
     [horizonScopedData, sessionEvents]
   )
 
@@ -783,7 +787,7 @@ export function DashboardView() {
             <TrendingUp className="size-4 shrink-0 text-orange-600 dark:text-orange-400" />
             <span>
               <strong>Live Simulation Active:</strong> Applied{" "}
-              <strong className="font-mono">+40% (1.4x)</strong> spike to next
+              <strong className="font-mono">+150% (2.5x)</strong> spike to next
               24h forecast for High-impact event{" "}
               <strong>&ldquo;{activeSimulatedEvent.title}&rdquo;</strong>.
             </span>

@@ -229,13 +229,18 @@ export function DashboardView() {
     return Math.round(total / historicalPoints.length)
   }, [historicalPoints])
 
-  const highestImpactEventName = React.useMemo(() => {
-    if (events.length === 0) return "Normal Seasonality"
+  const highestImpactEvent = React.useMemo(() => {
+    if (events.length === 0) {
+      return { title: "Normal Seasonality", impact: "High" }
+    }
     const priority = { High: 3, Medium: 2, Low: 1 }
     const sorted = [...events].sort(
       (a, b) => (priority[b.impact] || 0) - (priority[a.impact] || 0)
     )
-    return sorted[0]?.title || "Normal Seasonality"
+    return {
+      title: sorted[0]?.title || "Normal Seasonality",
+      impact: sorted[0]?.impact || "High",
+    }
   }, [events])
 
   const filteredAndSortedForecastPoints = React.useMemo(() => {
@@ -377,15 +382,6 @@ export function DashboardView() {
           )}
         </div>
       </div>
-
-      {/* Hybrid AI Copilot Banner (Forecast Mode only) */}
-      {isForecastMode && !isComputingForecast && (
-        <AiCopilotBanner
-          peakVolume={peakVolume}
-          averageVolume={averageVolume}
-          eventName={highestImpactEventName}
-        />
-      )}
 
       {/* KPI Cards Above the Chart */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -563,6 +559,16 @@ export function DashboardView() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Prominent AI Copilot Recommendation Hero Card (Directly below KPI Cards, Forecast Mode only) */}
+      {isForecastMode && !isComputingForecast && (
+        <AiCopilotBanner
+          peakVolume={peakVolume}
+          averageVolume={averageVolume}
+          eventName={highestImpactEvent.title}
+          eventImpact={highestImpactEvent.impact}
+        />
+      )}
 
       {/* Historical vs Forecast ComposedChart */}
       <HistoricalForecastChart

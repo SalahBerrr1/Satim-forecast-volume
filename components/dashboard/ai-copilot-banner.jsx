@@ -1,11 +1,24 @@
 "use client"
 
 import * as React from "react"
-import { Sparkles, CheckCircle2 } from "lucide-react"
-import { toast } from "sonner"
+import {
+  Sparkles,
+  TrendingUp,
+  Activity,
+  CalendarClock,
+  AlertTriangle,
+  ShieldCheck,
+} from "lucide-react"
 import { cn } from "@/lib/utils"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
@@ -14,44 +27,57 @@ function resolveInstantAction(peakVolume) {
   if (peakVolume > 2000) {
     return {
       action: "Provision 2 Additional Servers",
-      badgeLabel: "⚠️ Action Required: Provision 2 Additional Servers",
+      headline: "Suggested Action: Provision 2 Additional Servers",
       isWarning: true,
     }
   }
   if (peakVolume < 1000) {
     return {
       action: "Scale Down 1 Server",
-      badgeLabel: "✅ Action Required: Scale Down 1 Server",
+      headline: "Suggested Action: Scale Down 1 Server",
       isWarning: false,
     }
   }
   return {
-    action: "Stable: No infrastructure changes required",
-    badgeLabel: "✅ Stable: No infrastructure changes required.",
+    action: "No infrastructure changes required",
+    headline: "Suggested Action: No Infrastructure Changes Required",
     isWarning: false,
   }
 }
 
-function buildFallbackExplanation({ action, peakVolume, averageVolume, eventName }) {
+function buildFallbackExplanation({
+  action,
+  peakVolume,
+  averageVolume,
+  eventName,
+}) {
   const peakStr = numberFormatter.format(peakVolume)
   const avgStr = numberFormatter.format(averageVolume)
   const driver = eventName || "normal seasonality"
-  return `Predicted peak volume is ${peakStr} tx/hour compared to a historical average of ${avgStr} tx/hour, primarily driven by ${driver}. Recommended action: ${action}.`
+  return `Predicted peak volume is expected to reach ${peakStr} tx, compared to the historical average of ${avgStr} tx, primarily driven by ${driver}. Advisory: ${action} to keep clearing latency within SLA thresholds.`
 }
 
 export function AiCopilotBanner({
   peakVolume = 0,
   averageVolume = 0,
   eventName = "Normal Seasonality",
+  eventImpact = "High",
 }) {
   const [explanation, setExplanation] = React.useState(null)
   const [isLoading, setIsLoading] = React.useState(true)
-  const [isApplied, setIsApplied] = React.useState(false)
 
-  const { action, badgeLabel, isWarning } = React.useMemo(
+  const { action, headline, isWarning } = React.useMemo(
     () => resolveInstantAction(peakVolume),
     [peakVolume]
   )
+
+  const pctVsAverage = React.useMemo(() => {
+    if (!averageVolume || averageVolume <= 0) return 0
+    return Math.round(((peakVolume - averageVolume) / averageVolume) * 100)
+  }, [peakVolume, averageVolume])
+
+  const formattedPct =
+    pctVsAverage >= 0 ? `+${pctVsAverage}%` : `${pctVsAverage}%`
 
   React.useEffect(() => {
     const controller = new AbortController()
@@ -106,77 +132,161 @@ export function AiCopilotBanner({
     }
   }, [action, peakVolume, averageVolume, eventName])
 
-  const handleApply = () => {
-    setIsApplied(true)
-    toast.success("Infrastructure scaling approved by operations")
-  }
-
   return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-xl border bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-orange-500/10 p-4 shadow-sm backdrop-blur-md transition-all animate-in fade-in duration-300",
-        isWarning
-          ? "border-orange-500/35 dark:border-orange-400/35"
-          : "border-emerald-500/35 dark:border-emerald-400/35"
-      )}
-    >
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-xs">
-            <Sparkles className="size-4" />
+    <Card className="overflow-hidden border border-primary/25 bg-gradient-to-r from-primary/10 via-background to-background shadow-md animate-in fade-in duration-300">
+      <CardHeader className="pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs">
+              <Sparkles className="size-4.5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardTitle className="text-lg font-semibold tracking-tight">
+                  AI Copilot Recommendation
+                </CardTitle>
+                <Badge
+                  variant="outline"
+                  className="border-emerald-500/35 bg-emerald-500/15 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+                >
+                  High Confidence
+                </Badge>
+              </div>
+              <CardDescription className="mt-0.5 text-xs">
+                Real-time capacity advisory synthesized from forecast telemetry and scheduled events.
+              </CardDescription>
+            </div>
+          </div>
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-5">
+        {/* The Stats Grid (The 'Why') */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {/* Box 1: Predicted Peak */}
+          <div className="rounded-lg border bg-card/80 p-4 shadow-2xs">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>Predicted Peak</span>
+              <TrendingUp className="size-3.5 text-orange-500" />
+            </div>
+            <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-foreground">
+              {numberFormatter.format(peakVolume)} tx
+            </p>
+            <p
+              className={cn(
+                "mt-1 text-xs font-semibold",
+                pctVsAverage > 0
+                  ? "text-red-600 dark:text-red-400"
+                  : "text-emerald-600 dark:text-emerald-400"
+              )}
+            >
+              {formattedPct} vs Average
+            </p>
           </div>
 
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                AI Copilot Recommendation
-              </span>
+          {/* Box 2: Historical Average */}
+          <div className="rounded-lg border bg-card/80 p-4 shadow-2xs">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>Historical Average</span>
+              <Activity className="size-3.5 text-blue-500" />
+            </div>
+            <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-foreground">
+              {numberFormatter.format(averageVolume)} tx
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Observed baseline throughput per window
+            </p>
+          </div>
+
+          {/* Box 3: Primary Driver */}
+          <div className="rounded-lg border bg-card/80 p-4 shadow-2xs">
+            <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
+              <span>Primary Driver</span>
+              <CalendarClock className="size-3.5 text-primary" />
+            </div>
+            <p
+              className="mt-2 truncate text-lg font-bold tracking-tight text-foreground"
+              title={eventName}
+            >
+              {eventName}
+            </p>
+            <div className="mt-1.5">
               <Badge
-                variant="outline"
-                className={cn(
-                  "px-2.5 py-0.5 text-xs font-bold",
-                  isWarning
-                    ? "border-orange-500/40 bg-orange-500/15 text-orange-800 dark:text-orange-200"
-                    : "border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
-                )}
+                variant={
+                  eventImpact === "High"
+                    ? "destructive"
+                    : eventImpact === "Medium"
+                      ? "secondary"
+                      : "outline"
+                }
+                className="text-[11px]"
               >
-                {badgeLabel}
+                {eventImpact} Impact
               </Badge>
             </div>
-
-            {isLoading ? (
-              <div className="space-y-1.5 pt-0.5">
-                <Skeleton className="h-3.5 w-full max-w-xl" />
-                <Skeleton className="h-3.5 w-3/4 max-w-md" />
-              </div>
-            ) : (
-              <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground">
-                {explanation}
-              </p>
-            )}
           </div>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 pl-12 lg:pl-0">
-          <Button
-            type="button"
-            size="sm"
-            variant={isApplied ? "outline" : "default"}
-            disabled={isApplied}
-            onClick={handleApply}
-            className="gap-1.5"
-          >
-            {isApplied ? (
-              <>
-                <CheckCircle2 className="size-3.5 text-emerald-600" />
-                Applied
-              </>
-            ) : (
-              "Acknowledge & Apply"
-            )}
-          </Button>
+        {/* The AI Explanation (The 'How') */}
+        <div className="rounded-lg border bg-muted/40 p-4">
+          <p className="mb-1.5 text-xs font-bold tracking-wide text-foreground uppercase">
+            AI Analysis:
+          </p>
+          {isLoading ? (
+            <div className="space-y-2 pt-0.5">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-5/6" />
+            </div>
+          ) : (
+            <p className="text-sm leading-relaxed text-foreground/90">
+              {explanation}
+            </p>
+          )}
         </div>
-      </div>
-    </div>
+      </CardContent>
+
+      {/* Official Infrastructure Advisory Alert */}
+      <CardFooter className="pt-0 pb-5">
+        <div
+          role="alert"
+          className={cn(
+            "flex w-full items-start gap-3 rounded-lg border px-4 py-3.5",
+            isWarning
+              ? "border-orange-500/45 bg-orange-500/10 dark:border-orange-400/40 dark:bg-orange-500/15"
+              : "border-emerald-500/40 bg-emerald-500/10 dark:border-emerald-400/35 dark:bg-emerald-500/15"
+          )}
+        >
+          <div
+            className={cn(
+              "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md",
+              isWarning
+                ? "bg-orange-500/20 text-orange-700 dark:text-orange-300"
+                : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+            )}
+          >
+            {isWarning ? (
+              <AlertTriangle className="size-4" />
+            ) : (
+              <ShieldCheck className="size-4" />
+            )}
+          </div>
+          <div className="space-y-0.5">
+            <p
+              className={cn(
+                "text-base font-bold tracking-tight",
+                isWarning
+                  ? "text-orange-900 dark:text-orange-200"
+                  : "text-emerald-900 dark:text-emerald-200"
+              )}
+            >
+              {headline}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Manual approval required by infrastructure team
+            </p>
+          </div>
+        </div>
+      </CardFooter>
+    </Card>
   )
 }

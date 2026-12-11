@@ -18,7 +18,11 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
-import { NAV_GROUPS } from "@/components/layout/nav-items"
+import {
+  TOP_DIRECT_ITEM,
+  BOTTOM_DIRECT_ITEM,
+  NAV_GROUPS,
+} from "@/components/layout/nav-items"
 import { useRole } from "@/components/providers/role-provider"
 import { useFintechStore } from "@/store/use-fintech-store"
 
@@ -29,10 +33,12 @@ const ROLE_ICONS = {
 }
 
 function isLinkActive(pathname, item) {
-  if (item.href === "/") {
-    return pathname === "/" || pathname === "/dashboard"
+  if (Array.isArray(item.matchPaths)) {
+    return item.matchPaths.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`)
+    )
   }
-  if (item.exact) {
+  if (item.exact || item.href === "/") {
     return pathname === item.href
   }
   return pathname === item.href || pathname.startsWith(`${item.href}/`)
@@ -46,8 +52,8 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
   )
 
   const [openGroups, setOpenGroups] = React.useState({
-    "event-management": true,
-    insights: true,
+    operations: true,
+    analytics: true,
     administration: true,
   })
 
@@ -119,64 +125,81 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
   return (
     <nav
       aria-label="Primary Navigation"
-      className="flex flex-col gap-4 px-3 py-4"
+      className="flex h-full flex-col justify-between gap-4 px-3 py-4"
     >
-      {visibleGroups.map((group) => {
-        if (collapsed) {
-          return (
-            <div key={group.id} className="flex flex-col gap-1">
-              {group.items.map((item) => renderNavLink(item, false))}
-            </div>
+      <div className="flex flex-col gap-3">
+        {/* 1. Dashboard (Direct link at the top, no group) */}
+        {hasRole(TOP_DIRECT_ITEM.allowedRoles) &&
+          renderNavLink(TOP_DIRECT_ITEM, false)}
+
+        {/* 2–4. Collapsible Groups (Operations, Analytics, Administration) */}
+        {visibleGroups.map((group) => {
+          if (collapsed) {
+            return (
+              <div key={group.id} className="flex flex-col gap-1">
+                {group.items.map((item) => renderNavLink(item, false))}
+              </div>
+            )
+          }
+
+          const isOpen = openGroups[group.id] ?? true
+          const hasActiveChild = group.items.some((item) =>
+            isLinkActive(pathname, item)
           )
-        }
 
-        if (!group.collapsible) {
           return (
-            <div key={group.id} className="flex flex-col gap-1">
-              <p className="px-2.5 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                {group.label}
-              </p>
-              {group.items.map((item) => renderNavLink(item, false))}
-            </div>
-          )
-        }
-
-        const isOpen = openGroups[group.id] ?? true
-
-        return (
-          <Collapsible
-            key={group.id}
-            open={isOpen}
-            onOpenChange={(nextOpen) =>
-              setOpenGroups((prev) => ({ ...prev, [group.id]: nextOpen }))
-            }
-            className="flex flex-col gap-1"
-          >
-            <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground">
-              <span>{group.label}</span>
-              <ChevronRight
+            <Collapsible
+              key={group.id}
+              open={isOpen}
+              onOpenChange={(nextOpen) =>
+                setOpenGroups((prev) => ({ ...prev, [group.id]: nextOpen }))
+              }
+              className="flex flex-col gap-1"
+            >
+              <CollapsibleTrigger
                 className={cn(
-                  "size-3.5 shrink-0 transition-transform duration-200",
-                  isOpen && "rotate-90"
+                  "flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-semibold tracking-wider uppercase transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                  hasActiveChild
+                    ? "text-sidebar-foreground"
+                    : "text-muted-foreground"
                 )}
-              />
-            </CollapsibleTrigger>
+              >
+                <span>{group.label}</span>
+                <ChevronRight
+                  className={cn(
+                    "size-3.5 shrink-0 transition-transform duration-200",
+                    isOpen && "rotate-90"
+                  )}
+                />
+              </CollapsibleTrigger>
 
-            <CollapsibleContent className="flex flex-col gap-1 pt-0.5">
-              {group.items.map((item) => renderNavLink(item, true))}
-            </CollapsibleContent>
-          </Collapsible>
-        )
-      })}
+              <CollapsibleContent className="flex flex-col gap-1 pt-0.5">
+                {group.items.map((item) => renderNavLink(item, true))}
+              </CollapsibleContent>
+            </Collapsible>
+          )
+        })}
+      </div>
+
+      {/* 5. Settings (Direct link at the bottom) */}
+      {hasRole(BOTTOM_DIRECT_ITEM.allowedRoles) && (
+        <div className="border-t border-sidebar-border pt-3">
+          {renderNavLink(BOTTOM_DIRECT_ITEM, false)}
+        </div>
+      )}
     </nav>
   )
 }
 
 function SidebarNavFallback({ collapsed = false }) {
   const { hasRole } = useRole()
-  const items = NAV_GROUPS.filter((g) => hasRole(g.allowedRoles))
-    .flatMap((g) => g.items)
-    .filter((item) => hasRole(item.allowedRoles))
+  const items = [
+    TOP_DIRECT_ITEM,
+    ...NAV_GROUPS.filter((g) => hasRole(g.allowedRoles))
+      .flatMap((g) => g.items)
+      .filter((item) => hasRole(item.allowedRoles)),
+    BOTTOM_DIRECT_ITEM,
+  ]
 
   return (
     <nav

@@ -1,50 +1,45 @@
 import {
   LayoutDashboard,
-  CalendarClock,
   CalendarDays,
   ClipboardCheck,
+  TrendingUp,
   Bell,
-  Settings,
-  Users,
   Landmark,
+  Users,
+  Settings,
   BarChart3,
   SlidersHorizontal,
 } from "lucide-react"
 
+export const TOP_DIRECT_ITEM = {
+  title: "Dashboard",
+  href: "/",
+  exact: true,
+  icon: LayoutDashboard,
+  description: "Transaction volume forecasts and KPI overview",
+  allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
+}
+
+export const BOTTOM_DIRECT_ITEM = {
+  title: "Settings",
+  href: "/settings",
+  exact: true,
+  icon: Settings,
+  description: "Role permissions, thresholds, and workspace configuration",
+  allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
+}
+
 export const NAV_GROUPS = [
   {
-    id: "command-center",
-    label: "Command Center",
-    collapsible: false,
-    allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
-    items: [
-      {
-        title: "Dashboard",
-        href: "/",
-        icon: LayoutDashboard,
-        description: "Transaction volume forecasts and KPI overview",
-        allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
-      },
-    ],
-  },
-  {
-    id: "event-management",
-    label: "Event Management",
+    id: "operations",
+    label: "Operations",
     collapsible: true,
     allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
     items: [
       {
-        title: "All Events",
+        title: "Event Calendar",
         href: "/events",
-        exact: true,
-        icon: CalendarClock,
-        description: "Declared events and scheduled volume drivers",
-        allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
-      },
-      {
-        title: "Calendar",
-        href: "/events/calendar",
-        exact: true,
+        matchPaths: ["/events", "/events/calendar"],
         icon: CalendarDays,
         description: "Visual calendar of events and high-impact risk periods",
         allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
@@ -60,23 +55,24 @@ export const NAV_GROUPS = [
     ],
   },
   {
-    id: "insights",
-    label: "Insights",
+    id: "analytics",
+    label: "Analytics",
     collapsible: true,
     allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
     items: [
       {
-        title: "Advanced Analytics",
-        href: "/analytics",
-        icon: BarChart3,
-        description: "Category impact, bank volumes, alert timeline, and hourly heatmap",
+        title: "Forecast Overview",
+        href: "/dashboard",
+        exact: true,
+        icon: TrendingUp,
+        description: "Interactive volume projections and AI copilot advisory",
         allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
       },
       {
-        title: "What-If Simulator",
-        href: "/simulator",
-        icon: SlidersHorizontal,
-        description: "Traffic spike simulator and synthetic system health",
+        title: "Alerts",
+        href: "/alerts",
+        icon: Bell,
+        description: "Volume anomalies and liquidity threshold alerts",
         allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
       },
     ],
@@ -85,28 +81,23 @@ export const NAV_GROUPS = [
     id: "administration",
     label: "Administration",
     collapsible: true,
-    allowedRoles: ["Central Admin"],
+    allowedRoles: ["Central Admin", "Bank Admin"],
     items: [
       {
-        title: "Alerts",
-        href: "/alerts",
-        icon: Bell,
-        description: "Volume anomalies and liquidity threshold alerts",
-        allowedRoles: ["Central Admin"],
-      },
-      {
-        title: "Banks",
-        href: "/admin/banks",
+        title: "Manage Banks",
+        href: "/banks",
+        matchPaths: ["/banks", "/admin/banks"],
         icon: Landmark,
         description: "Provision and govern member banks across the clearing network",
         allowedRoles: ["Central Admin"],
       },
       {
-        title: "Users",
-        href: "/admin/users",
+        title: "Manage Users",
+        href: "/users",
+        matchPaths: ["/users", "/admin/users"],
         icon: Users,
         description: "Manage member bank users, roles, and access status",
-        allowedRoles: ["Central Admin"],
+        allowedRoles: ["Central Admin", "Bank Admin"],
       },
     ],
   },
@@ -114,12 +105,21 @@ export const NAV_GROUPS = [
 
 // Flat list used by Topbar route heading resolution
 export const NAV_ITEMS = [
+  TOP_DIRECT_ITEM,
   ...NAV_GROUPS.flatMap((group) => group.items),
   {
-    title: "Settings",
-    href: "/settings",
-    icon: Settings,
-    description: "Role permissions, thresholds, and workspace configuration",
+    title: "Advanced Analytics",
+    href: "/analytics",
+    icon: BarChart3,
+    description: "Category impact, bank volumes, alert timeline, and hourly heatmap",
     allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
   },
+  {
+    title: "What-If Simulator",
+    href: "/simulator",
+    icon: SlidersHorizontal,
+    description: "Traffic spike simulator and synthetic system health",
+    allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
+  },
+  BOTTOM_DIRECT_ITEM,
 ]

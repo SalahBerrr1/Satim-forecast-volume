@@ -1,5 +1,4 @@
 "use client"
-
 import * as React from "react"
 import Link from "next/link"
 import {
@@ -17,6 +16,7 @@ import {
   List,
   Filter,
   X,
+  Download,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
@@ -303,6 +303,67 @@ export function EventsView({ initialView = "calendar" }) {
     setSearchQuery("")
   }
 
+  const handleExportPdf = async () => {
+    try {
+      const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+        import("jspdf"),
+        import("jspdf-autotable"),
+      ])
+
+      const doc = new jsPDF({ orientation: "landscape" })
+      const todayIso = new Date().toISOString().split("T")[0]
+      const generatedLabel = new Date().toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+      })
+
+      doc.setFontSize(16)
+      doc.setTextColor(15, 23, 42)
+      doc.text("SATIM Transaction Forecast - Events Report", 14, 18)
+
+      doc.setFontSize(10)
+      doc.setTextColor(100, 116, 139)
+      doc.text(
+        `Generated: ${generatedLabel}  |  Scope: ${isCentralAdmin ? "All Banks" : roleConfig.institution}  |  Total Events: ${filteredEvents.length}`,
+        14,
+        25
+      )
+
+      const rows = filteredEvents.map((evt) => [
+        evt.id || "—",
+        evt.title || "—",
+        evt.category || "—",
+        evt.impact || "—",
+        formatDateRange(
+          evt.startDate,
+          evt.endDate,
+          evt.startTime,
+          evt.endTime
+        ),
+        evt.status || "—",
+      ])
+
+      autoTable(doc, {
+        startY: 32,
+        head: [["ID", "Title", "Category", "Impact", "Start Date", "Status"]],
+        body: rows,
+        styles: { fontSize: 9, cellPadding: 3 },
+        headStyles: { fillColor: [37, 99, 235], textColor: 255 },
+        alternateRowStyles: { fillColor: [248, 250, 252] },
+      })
+
+      doc.save(`Events_Report_${todayIso}.pdf`)
+      toast.success("PDF exported successfully", {
+        description: `Saved as Events_Report_${todayIso}.pdf`,
+      })
+    } catch (err) {
+      toast.error("Failed to export PDF", {
+        description: err?.message || "Please try again.",
+      })
+    }
+  }
+
   const categoryCounts = React.useMemo(() => {
     return EVENT_CATEGORIES.reduce((acc, cat) => {
       acc[cat] = roleScopedEvents.filter((e) => e.category === cat).length
@@ -339,6 +400,18 @@ export function EventsView({ initialView = "calendar" }) {
           </Tabs>
 
           <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit gap-1.5"
+            disabled={isLoading}
+            onClick={handleExportPdf}
+          >
+            <Download className="size-4" />
+            Export PDF
+          </Button>
+
+          <Button
             size="sm"
             className="w-fit gap-1.5"
             onClick={handleOpenBlankDialog}
@@ -362,332 +435,332 @@ export function EventsView({ initialView = "calendar" }) {
             />
           </div>
         ) : (
-        <Card className="lg:col-span-8 xl:col-span-9">
-          <CardHeader className="gap-3">
-            <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen}>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <CardTitle>Declared Events</CardTitle>
-                  <CardDescription>
-                    {isLoading ? (
-                      <Skeleton className="mt-1 h-4 w-36" />
-                    ) : (
-                      `Showing ${filteredEvents.length} of ${roleScopedEvents.length} events (${isCentralAdmin ? "All Banks" : roleConfig.institution})`
-                    )}
-                  </CardDescription>
-                </div>
+          <Card className="lg:col-span-8 xl:col-span-9">
+            <CardHeader className="gap-3">
+              <Collapsible open={filtersOpen} onOpenChange={setFiltersOpen}>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <CardTitle>Declared Events</CardTitle>
+                    <CardDescription>
+                      {isLoading ? (
+                        <Skeleton className="mt-1 h-4 w-36" />
+                      ) : (
+                        `Showing ${filteredEvents.length} of ${roleScopedEvents.length} events (${isCentralAdmin ? "All Banks" : roleConfig.institution})`
+                      )}
+                    </CardDescription>
+                  </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {activeEventFilterBadges.map((badge) => (
-                    <Badge
-                      key={badge.key}
-                      variant="secondary"
-                      className="gap-1 pr-1.5 text-[11px]"
-                    >
-                      <span>{badge.label}</span>
-                      <button
-                        type="button"
-                        onClick={badge.onRemove}
-                        aria-label={`Remove ${badge.label} filter`}
-                        className="rounded-full p-0.5 hover:bg-muted-foreground/20"
-                      >
-                        <X className="size-2.5" />
-                      </button>
-                    </Badge>
-                  ))}
-
-                  <CollapsibleTrigger
-                    render={
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="gap-1.5"
-                      />
-                    }
-                  >
-                    <Filter className="size-3.5" />
-                    Filters
-                    {activeEventFilterBadges.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeEventFilterBadges.map((badge) => (
                       <Badge
+                        key={badge.key}
                         variant="secondary"
-                        className="ml-0.5 h-4 min-w-4 px-1 text-[10px]"
+                        className="gap-1 pr-1.5 text-[11px]"
                       >
-                        {activeEventFilterBadges.length}
+                        <span>{badge.label}</span>
+                        <button
+                          type="button"
+                          onClick={badge.onRemove}
+                          aria-label={`Remove ${badge.label} filter`}
+                          className="rounded-full p-0.5 hover:bg-muted-foreground/20"
+                        >
+                          <X className="size-2.5" />
+                        </button>
                       </Badge>
-                    )}
-                  </CollapsibleTrigger>
-                </div>
-              </div>
+                    ))}
 
-              <CollapsibleContent className="pt-3">
-                <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="relative w-full sm:max-w-xs">
-                      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                      <Input
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search events..."
-                        className="h-8 bg-background pl-8 text-xs"
-                        aria-label="Search events"
-                      />
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      disabled={activeEventFilterBadges.length === 0}
-                      onClick={handleClearEventFilters}
-                      className="w-fit text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      Clear All
-                    </Button>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-medium text-muted-foreground">
-                        Category:
-                      </span>
-                      {["All", ...EVENT_CATEGORIES].map((cat) => (
+                    <CollapsibleTrigger
+                      render={
                         <Button
-                          key={cat}
                           type="button"
-                          size="xs"
-                          variant={
-                            categoryFilter === cat ? "default" : "outline"
-                          }
-                          onClick={() => setCategoryFilter(cat)}
-                        >
-                          {cat}
-                          {cat !== "All" && !isLoading && (
-                            <span className="ml-1 opacity-75">
-                              ({categoryCounts[cat] || 0})
-                            </span>
-                          )}
-                        </Button>
-                      ))}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[11px] font-medium text-muted-foreground">
-                        Status:
-                      </span>
-                      {["All", "Pending", "Approved", "Rejected"].map((st) => (
-                        <Button
-                          key={st}
-                          type="button"
-                          size="xs"
-                          variant={statusFilter === st ? "default" : "outline"}
-                          onClick={() => setStatusFilter(st)}
-                        >
-                          {st}
-                        </Button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          </CardHeader>
-
-          <CardContent className="px-0 sm:px-4">
-            <div className="rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="pl-4">Title</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead
-                      className={
-                        canApproveEvents ? "text-right" : "pr-4 text-right"
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                        />
                       }
                     >
-                      Impact
-                    </TableHead>
-                    {canApproveEvents && (
-                      <TableHead className="pr-4 text-right">Actions</TableHead>
-                    )}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {isLoading ? (
-                    Array.from({ length: 5 }).map((_, index) => (
-                      <TableRow key={index}>
-                        <TableCell className="pl-4">
-                          <div className="space-y-1.5">
-                            <Skeleton className="h-4 w-44" />
-                            <Skeleton className="h-3 w-20" />
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <Skeleton className="h-5 w-24 rounded-full" />
-                        </TableCell>
-                        <TableCell>
-                          <Skeleton className="h-4 w-32" />
-                        </TableCell>
-                        <TableCell>
-                          <Skeleton className="h-5 w-20 rounded-full" />
-                        </TableCell>
-                        <TableCell
-                          className={
-                            canApproveEvents ? "text-right" : "pr-4 text-right"
-                          }
+                      <Filter className="size-3.5" />
+                      Filters
+                      {activeEventFilterBadges.length > 0 && (
+                        <Badge
+                          variant="secondary"
+                          className="ml-0.5 h-4 min-w-4 px-1 text-[10px]"
                         >
-                          <Skeleton className="ml-auto h-5 w-16 rounded-full" />
-                        </TableCell>
-                        {canApproveEvents && (
-                          <TableCell className="pr-4 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              <Skeleton className="h-7 w-16 rounded-md" />
-                              <Skeleton className="h-7 w-14 rounded-md" />
-                            </div>
-                          </TableCell>
-                        )}
-                      </TableRow>
-                    ))
-                  ) : error ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={tableColSpan}
-                        className="h-28 text-center"
+                          {activeEventFilterBadges.length}
+                        </Badge>
+                      )}
+                    </CollapsibleTrigger>
+                  </div>
+                </div>
+
+                <CollapsibleContent className="pt-3">
+                  <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="relative w-full sm:max-w-xs">
+                        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                        <Input
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Search events..."
+                          className="h-8 bg-background pl-8 text-xs"
+                          aria-label="Search events"
+                        />
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={activeEventFilterBadges.length === 0}
+                        onClick={handleClearEventFilters}
+                        className="w-fit text-xs text-muted-foreground hover:text-foreground"
                       >
-                        <div className="flex flex-col items-center gap-2">
-                          <p className="text-sm text-destructive">{error}</p>
+                        Clear All
+                      </Button>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          Category:
+                        </span>
+                        {["All", ...EVENT_CATEGORIES].map((cat) => (
                           <Button
+                            key={cat}
+                            type="button"
                             size="xs"
-                            variant="outline"
-                            onClick={handleRetry}
+                            variant={
+                              categoryFilter === cat ? "default" : "outline"
+                            }
+                            onClick={() => setCategoryFilter(cat)}
                           >
-                            Retry
+                            {cat}
+                            {cat !== "All" && !isLoading && (
+                              <span className="ml-1 opacity-75">
+                                ({categoryCounts[cat] || 0})
+                              </span>
+                            )}
                           </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ) : filteredEvents.length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        colSpan={tableColSpan}
-                        className="h-24 text-center text-muted-foreground"
-                      >
-                        {roleScopedEvents.length === 0
-                          ? "No events declared yet."
-                          : "No events match your current filter."}
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    filteredEvents.map((event) => {
-                      const meta =
-                        CATEGORY_META[event.category] || CATEGORY_META.Holiday
-                      const CategoryIcon = meta.icon
-                      const isPending = event.status === "Pending"
+                        ))}
+                      </div>
 
-                      return (
-                        <TableRow key={event.id}>
-                          <TableCell className="pl-4 font-medium">
-                            <div className="flex flex-col">
-                              <span>{event.title}</span>
-                              {event.id && (
-                                <span className="font-mono text-[11px] font-normal text-muted-foreground">
-                                  {event.id}
-                                </span>
-                              )}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-medium text-muted-foreground">
+                          Status:
+                        </span>
+                        {["All", "Pending", "Approved", "Rejected"].map((st) => (
+                          <Button
+                            key={st}
+                            type="button"
+                            size="xs"
+                            variant={statusFilter === st ? "default" : "outline"}
+                            onClick={() => setStatusFilter(st)}
+                          >
+                            {st}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
+            </CardHeader>
+
+            <CardContent className="px-0 sm:px-4">
+              <div className="rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="pl-4">Title</TableHead>
+                      <TableHead>Category</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead
+                        className={
+                          canApproveEvents ? "text-right" : "pr-4 text-right"
+                        }
+                      >
+                        Impact
+                      </TableHead>
+                      {canApproveEvents && (
+                        <TableHead className="pr-4 text-right">Actions</TableHead>
+                      )}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {isLoading ? (
+                      Array.from({ length: 5 }).map((_, index) => (
+                        <TableRow key={index}>
+                          <TableCell className="pl-4">
+                            <div className="space-y-1.5">
+                              <Skeleton className="h-4 w-44" />
+                              <Skeleton className="h-3 w-20" />
                             </div>
                           </TableCell>
-
                           <TableCell>
-                            <Badge
-                              variant="outline"
-                              className={`gap-1 ${meta.badgeClass}`}
-                            >
-                              <CategoryIcon className="size-3" />
-                              {event.category}
-                            </Badge>
+                            <Skeleton className="h-5 w-24 rounded-full" />
                           </TableCell>
-
-                          <TableCell className="text-muted-foreground">
-                            {formatDateRange(
-                              event.startDate,
-                              event.endDate,
-                              event.startTime,
-                              event.endTime
-                            )}
-                          </TableCell>
-
                           <TableCell>
-                            <Badge variant={getStatusVariant(event.status)}>
-                              {event.status}
-                            </Badge>
+                            <Skeleton className="h-4 w-32" />
                           </TableCell>
-
+                          <TableCell>
+                            <Skeleton className="h-5 w-20 rounded-full" />
+                          </TableCell>
                           <TableCell
                             className={
-                              canApproveEvents
-                                ? "text-right"
-                                : "pr-4 text-right"
+                              canApproveEvents ? "text-right" : "pr-4 text-right"
                             }
                           >
-                            <div className="inline-flex items-center justify-end gap-2">
-                              {event.expectedLift && (
-                                <span className="font-mono text-xs text-muted-foreground">
-                                  {event.expectedLift}
-                                </span>
-                              )}
-                              <Badge variant={getImpactVariant(event.impact)}>
-                                {event.impact}
-                              </Badge>
-                            </div>
+                            <Skeleton className="ml-auto h-5 w-16 rounded-full" />
                           </TableCell>
-
                           {canApproveEvents && (
                             <TableCell className="pr-4 text-right">
-                              {isPending ? (
-                                <div className="inline-flex items-center justify-end gap-1.5">
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="default"
-                                    className="gap-1"
-                                    onClick={() =>
-                                      handleEventDecision(event, "Approved")
-                                    }
-                                  >
-                                    <CheckCircle2 className="size-3" />
-                                    Approve
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="xs"
-                                    variant="outline"
-                                    className="gap-1"
-                                    onClick={() =>
-                                      handleEventDecision(event, "Rejected")
-                                    }
-                                  >
-                                    <XCircle className="size-3" />
-                                    Reject
-                                  </Button>
-                                </div>
-                              ) : (
-                                <span className="text-xs text-muted-foreground">
-                                  {event.status}
-                                </span>
-                              )}
+                              <div className="inline-flex items-center gap-1.5">
+                                <Skeleton className="h-7 w-16 rounded-md" />
+                                <Skeleton className="h-7 w-14 rounded-md" />
+                              </div>
                             </TableCell>
                           )}
                         </TableRow>
-                      )
-                    })
-                  )}
-                </TableBody>
-              </Table>
-            </div>
-          </CardContent>
-        </Card>
+                      ))
+                    ) : error ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={tableColSpan}
+                          className="h-28 text-center"
+                        >
+                          <div className="flex flex-col items-center gap-2">
+                            <p className="text-sm text-destructive">{error}</p>
+                            <Button
+                              size="xs"
+                              variant="outline"
+                              onClick={handleRetry}
+                            >
+                              Retry
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ) : filteredEvents.length === 0 ? (
+                      <TableRow>
+                        <TableCell
+                          colSpan={tableColSpan}
+                          className="h-24 text-center text-muted-foreground"
+                        >
+                          {roleScopedEvents.length === 0
+                            ? "No events declared yet."
+                            : "No events match your current filter."}
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      filteredEvents.map((event) => {
+                        const meta =
+                          CATEGORY_META[event.category] || CATEGORY_META.Holiday
+                        const CategoryIcon = meta.icon
+                        const isPending = event.status === "Pending"
+
+                        return (
+                          <TableRow key={event.id}>
+                            <TableCell className="pl-4 font-medium">
+                              <div className="flex flex-col">
+                                <span>{event.title}</span>
+                                {event.id && (
+                                  <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                                    {event.id}
+                                  </span>
+                                )}
+                              </div>
+                            </TableCell>
+
+                            <TableCell>
+                              <Badge
+                                variant="outline"
+                                className={`gap-1 ${meta.badgeClass}`}
+                              >
+                                <CategoryIcon className="size-3" />
+                                {event.category}
+                              </Badge>
+                            </TableCell>
+
+                            <TableCell className="text-muted-foreground">
+                              {formatDateRange(
+                                event.startDate,
+                                event.endDate,
+                                event.startTime,
+                                event.endTime
+                              )}
+                            </TableCell>
+
+                            <TableCell>
+                              <Badge variant={getStatusVariant(event.status)}>
+                                {event.status}
+                              </Badge>
+                            </TableCell>
+
+                            <TableCell
+                              className={
+                                canApproveEvents
+                                  ? "text-right"
+                                  : "pr-4 text-right"
+                              }
+                            >
+                              <div className="inline-flex items-center justify-end gap-2">
+                                {event.expectedLift && (
+                                  <span className="font-mono text-xs text-muted-foreground">
+                                    {event.expectedLift}
+                                  </span>
+                                )}
+                                <Badge variant={getImpactVariant(event.impact)}>
+                                  {event.impact}
+                                </Badge>
+                              </div>
+                            </TableCell>
+
+                            {canApproveEvents && (
+                              <TableCell className="pr-4 text-right">
+                                {isPending ? (
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="default"
+                                      className="gap-1"
+                                      onClick={() =>
+                                        handleEventDecision(event, "Approved")
+                                      }
+                                    >
+                                      <CheckCircle2 className="size-3" />
+                                      Approve
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="xs"
+                                      variant="outline"
+                                      className="gap-1"
+                                      onClick={() =>
+                                        handleEventDecision(event, "Rejected")
+                                      }
+                                    >
+                                      <XCircle className="size-3" />
+                                      Reject
+                                    </Button>
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">
+                                    {event.status}
+                                  </span>
+                                )}
+                              </TableCell>
+                            )}
+                          </TableRow>
+                        )
+                      })
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
         )}
 
         {/* Right: Category Breakdown & Quick Declare Panel */}

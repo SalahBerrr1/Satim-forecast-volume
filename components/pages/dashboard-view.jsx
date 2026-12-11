@@ -15,6 +15,7 @@ import {
   List,
   Search,
   Monitor,
+  Download,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
@@ -25,6 +26,10 @@ import {
   normalizeEventsList,
 } from "@/lib/api-mappers"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
+import { EventImpactDonutChart } from "@/components/charts/event-impact-donut-chart"
+import { BankVolumeBarChart } from "@/components/charts/bank-volume-bar-chart"
+import { AlertsTriggeredAreaChart } from "@/components/charts/alerts-triggered-area-chart"
+import { HistoricalHourlyHeatmap } from "@/components/charts/historical-hourly-heatmap"
 import { AiCopilotBanner } from "@/components/dashboard/ai-copilot-banner"
 import {
   Card,
@@ -88,6 +93,7 @@ export function DashboardView() {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [sortOrder, setSortOrder] = React.useState("time-asc")
   const [selectedHorizon, setSelectedHorizon] = React.useState("24h")
+  const [isExportingReport, setIsExportingReport] = React.useState(false)
 
   React.useEffect(() => {
     return () => {
@@ -119,6 +125,132 @@ export function DashboardView() {
     }
     setIsComputingForecast(false)
     setForecastMode(false)
+  }
+
+  const handleExportReport = async () => {
+    if (isExportingReport) return
+    setIsExportingReport(true)
+
+    try {
+      // Allow off-screen secondary charts staging container to mount and render SVGs
+      await new Promise((resolve) => setTimeout(resolve, 250))
+
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
+        import("html2canvas-pro"),
+        import("jspdf"),
+      ])
+
+      const isDark = document.documentElement.classList.contains("dark")
+      const bgHex = isDark ? "#09090b" : "#ffffff"
+
+      const pdf = new jsPDF({
+        orientation: "landscape",
+        unit: "mm",
+        format: "a4",
+      })
+
+      const pageWidth = pdf.internal.pageSize.getWidth()
+      const pageHeight = pdf.internal.pageSize.getHeight()
+      const targetWidth = 280
+      const marginX = (pageWidth - targetWidth) / 2
+      const bottomMargin = 10
+
+      const paintPageBackground = () => {
+        if (isDark) {
+          pdf.setFillColor(9, 9, 11)
+          pdf.rect(0, 0, pageWidth, pageHeight, "F")
+        }
+      }
+
+      paintPageBackground()
+
+      const todayIso = new Date().toISOString().split("T")[0]
+      const generatedLabel = new Date().toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+      })
+
+      pdf.setFontSize(16)
+      pdf.setTextColor(isDark ? 248 : 15, isDark ? 250 : 23, isDark ? 252 : 42)
+      pdf.text(`SATIM Operations Report - ${generatedLabel}`, marginX, 15)
+
+      pdf.setFontSize(9.5)
+      pdf.setTextColor(
+        isDark ? 161 : 100,
+        isDark ? 161 : 116,
+        isDark ? 170 : 139
+      )
+      pdf.text(
+        `${roleConfig.institution} (${roleConfig.label})  |  Mode: ${isForecastMode ? "Anticipative Forecast" : "Historical"}  |  Horizon: ${HORIZON_LABELS[selectedHorizon] || selectedHorizon}`,
+        marginX,
+        21
+      )
+
+      let cursorY = 28
+
+      const sections = [
+        { id: "pdf-kpis", title: "Key Performance Indicators" },
+        { id: "pdf-copilot", title: "AI Copilot Analysis" },
+        { id: "pdf-main-chart", title: "Historical vs Forecast Volume" },
+        {
+          id: "pdf-secondary-charts",
+          title: "Secondary Analytics & Operational Health",
+        },
+      ]
+
+      for (const section of sections) {
+        const el = document.getElementById(section.id)
+        if (!el) continue
+
+        const canvas = await html2canvas(el, {
+          backgroundColor: bgHex,
+          scale: 2,
+          useCORS: true,
+        })
+
+        const imgData = canvas.toDataURL("image/png")
+        const headingHeight = 7
+        const maxDrawableHeight = pageHeight - 26
+
+        let drawWidth = targetWidth
+        let drawHeight = (canvas.height * drawWidth) / canvas.width
+        if (drawHeight > maxDrawableHeight) {
+          drawHeight = maxDrawableHeight
+          drawWidth = (canvas.width * drawHeight) / canvas.height
+        }
+
+        if (cursorY + headingHeight + drawHeight > pageHeight - bottomMargin) {
+          pdf.addPage()
+          paintPageBackground()
+          cursorY = 14
+        }
+
+        pdf.setFontSize(11.5)
+        pdf.setTextColor(
+          isDark ? 228 : 30,
+          isDark ? 228 : 41,
+          isDark ? 231 : 59
+        )
+        pdf.text(section.title, marginX, cursorY)
+        cursorY += headingHeight - 2
+
+        const offsetX = marginX + (targetWidth - drawWidth) / 2
+        pdf.addImage(imgData, "PNG", offsetX, cursorY, drawWidth, drawHeight)
+        cursorY += drawHeight + 8
+      }
+
+      pdf.save(`SATIM_Full_Report_${todayIso}.pdf`)
+      toast.success("Full report exported", {
+        description: `Saved as SATIM_Full_Report_${todayIso}.pdf`,
+      })
+    } catch (err) {
+      toast.error("Failed to export report", {
+        description: err?.message || "Please try again.",
+      })
+    } finally {
+      setIsExportingReport(false)
+    }
   }
 
   React.useEffect(() => {
@@ -389,6 +521,21 @@ export function DashboardView() {
               <SelectItem value="7d">Next 7 Days</SelectItem>
             </SelectContent>
           </Select>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="gap-1.5"
+            disabled={isExportingReport || isChartLoading}
+            onClick={handleExportReport}
+          >
+            {isExportingReport ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Download className="size-3.5" />
+            )}
+            Export Report
+          </Button>
           {isForecastMode && !isComputingForecast ? (
             <Button
               type="button"
@@ -425,7 +572,10 @@ export function DashboardView() {
       </div>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div
+        id="pdf-kpis"
+        className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4"
+      >
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -588,24 +738,45 @@ export function DashboardView() {
 
       {/* Prominent AI Copilot Recommendation Hero Card (Forecast Mode only) */}
       {isForecastMode && !isComputingForecast && (
-        <AiCopilotBanner
-          peakVolume={peakVolume}
-          averageVolume={averageVolume}
-          eventName={highestImpactEvent.title}
-          eventImpact={highestImpactEvent.impact}
-          forecastPoints={forecastPoints}
-        />
+        <div id="pdf-copilot">
+          <AiCopilotBanner
+            peakVolume={peakVolume}
+            averageVolume={averageVolume}
+            eventName={highestImpactEvent.title}
+            eventImpact={highestImpactEvent.impact}
+            forecastPoints={forecastPoints}
+          />
+        </div>
       )}
 
       {/* Main Historical vs Forecast Chart */}
-      <HistoricalForecastChart
-        data={chartDisplayData}
-        scopeLabel={roleConfig.scope}
-        loading={isChartLoading}
-        error={forecastError}
-        isForecastMode={isForecastMode}
-        selectedHorizon={selectedHorizon}
-      />
+      <div id="pdf-main-chart">
+        <HistoricalForecastChart
+          data={chartDisplayData}
+          scopeLabel={roleConfig.scope}
+          loading={isChartLoading}
+          error={forecastError}
+          isForecastMode={isForecastMode}
+          selectedHorizon={selectedHorizon}
+        />
+      </div>
+
+      {/* Off-screen staging container for secondary analytics during PDF export */}
+      {isExportingReport && (
+        <div
+          id="pdf-secondary-charts"
+          aria-hidden="true"
+          className="pointer-events-none fixed top-0 -left-[9999px] grid w-[1200px] grid-cols-2 gap-6 bg-background p-4"
+        >
+          <EventImpactDonutChart isForecastMode={isForecastMode} />
+          <BankVolumeBarChart
+            title="Volume by Bank"
+            isForecastMode={isForecastMode}
+          />
+          <AlertsTriggeredAreaChart isForecastMode={isForecastMode} />
+          <HistoricalHourlyHeatmap isForecastMode={isForecastMode} />
+        </div>
+      )}
 
       {/* Hourly Forecast Windows Modal */}
       <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>

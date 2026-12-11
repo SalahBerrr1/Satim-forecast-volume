@@ -67,23 +67,26 @@ export function AnalyticsView() {
         </Button>
       </div>
 
-      {/* Row 1: Events by Category Donut & Grouped Volume by Bank Bar Chart */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <EventImpactDonutChart isForecastMode={isForecastMode} />
-        <BankVolumeBarChart
-          title="Volume by Bank"
-          isForecastMode={isForecastMode}
-        />
-      </div>
+      {/* Secondary Analytics Grid */}
+      <div id="pdf-secondary-charts" className="flex flex-col gap-6">
+        {/* Row 1: Events by Category Donut & Grouped Volume by Bank Bar Chart */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          <EventImpactDonutChart isForecastMode={isForecastMode} />
+          <BankVolumeBarChart
+            title="Volume by Bank"
+            isForecastMode={isForecastMode}
+          />
+        </div>
 
-      {/* Row 2: Alerts 14-Day Timeline & Historical Hourly Density Heatmap */}
-      <div
-        className={`grid gap-6 ${
-          isForecastMode ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"
-        }`}
-      >
-        <AlertsTriggeredAreaChart isForecastMode={isForecastMode} />
-        <HistoricalHourlyHeatmap isForecastMode={isForecastMode} />
+        {/* Row 2: Alerts 14-Day Timeline & Historical Hourly Density Heatmap */}
+        <div
+          className={`grid gap-6 ${
+            isForecastMode ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1"
+          }`}
+        >
+          <AlertsTriggeredAreaChart isForecastMode={isForecastMode} />
+          <HistoricalHourlyHeatmap isForecastMode={isForecastMode} />
+        </div>
       </div>
     </div>
   )

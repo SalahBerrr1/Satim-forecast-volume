@@ -52,7 +52,9 @@ const declareEventSchema = z
       .trim()
       .min(3, "Title must be at least 3 characters."),
     startDate: z.string().min(1, "Start Date is required."),
+    startTime: z.string().min(1, "Start Time is required.").default("09:00"),
     endDate: z.string().optional().default(""),
+    endTime: z.string().min(1, "End Time is required.").default("17:00"),
     category: z.enum(["Holiday", "Commercial", "Sports", "Maintenance"], {
       error: "Please select a category.",
     }),
@@ -66,11 +68,27 @@ const declareEventSchema = z
       path: ["endDate"],
     }
   )
+  .refine(
+    (data) => {
+      const resolvedEnd = data.endDate || data.startDate
+      if (!data.startDate || !resolvedEnd || resolvedEnd !== data.startDate) {
+        return true
+      }
+      if (!data.startTime || !data.endTime) return true
+      return data.endTime >= data.startTime
+    },
+    {
+      message: "End Time must be on or after Start Time.",
+      path: ["endTime"],
+    }
+  )
 
 const DEFAULT_FORM_VALUES = {
   title: "",
   startDate: "",
+  startTime: "09:00",
   endDate: "",
+  endTime: "17:00",
   category: "Holiday",
   impact: "High",
 }
@@ -131,16 +149,30 @@ function normalizeImpact(value) {
   return match || "Medium"
 }
 
+function extractIsoTime(value, fallback) {
+  if (!value) return fallback
+  const match = String(value).trim().match(/[T ](\d{2}:\d{2})/)
+  return match ? match[1] : fallback
+}
+
+function combineDateAndTimeIso(dateStr, timeStr) {
+  const safeTime = timeStr && /^\d{2}:\d{2}$/.test(timeStr) ? timeStr : "00:00"
+  return `${dateStr}T${safeTime}:00Z`
+}
+
 export function mapAiResponseToFormValues(aiData) {
   if (!aiData || typeof aiData !== "object") return DEFAULT_FORM_VALUES
-  const startDate = toIsoDateOnly(aiData.start_date ?? aiData.startDate)
-  const endDate =
-    toIsoDateOnly(aiData.end_date ?? aiData.endDate) || startDate
+  const rawStart = aiData.start_time ?? aiData.start_date ?? aiData.startDate
+  const rawEnd = aiData.end_time ?? aiData.end_date ?? aiData.endDate
+  const startDate = toIsoDateOnly(rawStart)
+  const endDate = toIsoDateOnly(rawEnd) || startDate
 
   return {
     title: typeof aiData.title === "string" ? aiData.title.trim() : "",
     startDate,
+    startTime: extractIsoTime(rawStart, "09:00"),
     endDate,
+    endTime: extractIsoTime(rawEnd, "17:00"),
     category: normalizeCategory(aiData.category),
     impact: normalizeImpact(aiData.impact),
   }
@@ -214,8 +246,8 @@ export function DeclareEventDialog({
     try {
       const requestBody = {
         title: values.title.trim(),
-        start_time: values.startDate,
-        end_time: resolvedEndDate,
+        start_time: combineDateAndTimeIso(values.startDate, values.startTime),
+        end_time: combineDateAndTimeIso(resolvedEndDate, values.endTime),
         category: values.category,
         impact: values.impact,
         bank_id: isCentralAdmin
@@ -293,6 +325,7 @@ export function DeclareEventDialog({
             )}
           </div>
 
+          {/* Start Date & Start Time */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="declare-event-start-date">Start Date</Label>
@@ -355,6 +388,24 @@ export function DeclareEventDialog({
             </div>
 
             <div className="grid gap-1.5">
+              <Label htmlFor="declare-event-start-time">Start Time</Label>
+              <Input
+                id="declare-event-start-time"
+                type="time"
+                aria-invalid={!!errors.startTime}
+                {...register("startTime")}
+              />
+              {errors.startTime && (
+                <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                  {errors.startTime.message}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* End Date & End Time */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-1.5">
               <Label htmlFor="declare-event-end-date">End Date</Label>
               <Controller
                 control={control}
@@ -405,6 +456,21 @@ export function DeclareEventDialog({
               {errors.endDate && (
                 <p className="text-xs font-medium text-red-600 dark:text-red-400">
                   {errors.endDate.message}
+                </p>
+              )}
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label htmlFor="declare-event-end-time">End Time</Label>
+              <Input
+                id="declare-event-end-time"
+                type="time"
+                aria-invalid={!!errors.endTime}
+                {...register("endTime")}
+              />
+              {errors.endTime && (
+                <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                  {errors.endTime.message}
                 </p>
               )}
             </div>

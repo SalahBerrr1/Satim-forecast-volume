@@ -88,15 +88,28 @@ function parseUtcDate(dateStr) {
   return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]))
 }
 
-function formatDateRange(startDate, endDate) {
+function formatDateRange(startDate, endDate, startTime, endTime) {
   if (!startDate) return "—"
   const start = parseUtcDate(startDate)
   if (!start) return startDate
+
+  const hasTimes = Boolean(startTime || endTime)
+  const resolvedStartTime = startTime || "00:00"
+  const resolvedEndTime = endTime || resolvedStartTime
+
   if (!endDate || startDate === endDate) {
+    if (hasTimes) {
+      return `${shortDateFmt.format(start)}, ${resolvedStartTime} – ${resolvedEndTime}`
+    }
     return fullDateFmt.format(start)
   }
+
   const end = parseUtcDate(endDate)
   if (!end) return fullDateFmt.format(start)
+
+  if (hasTimes) {
+    return `${shortDateFmt.format(start)}, ${resolvedStartTime} – ${shortDateFmt.format(end)}, ${resolvedEndTime}`
+  }
   if (start.getUTCFullYear() === end.getUTCFullYear()) {
     return `${shortDateFmt.format(start)} – ${fullDateFmt.format(end)}`
   }
@@ -469,7 +482,12 @@ export function EventsView() {
                           </TableCell>
 
                           <TableCell className="text-muted-foreground">
-                            {formatDateRange(event.startDate, event.endDate)}
+                            {formatDateRange(
+                              event.startDate,
+                              event.endDate,
+                              event.startTime,
+                              event.endTime
+                            )}
                           </TableCell>
 
                           <TableCell>

@@ -60,15 +60,24 @@ function parseIsoParts(dateStr) {
   return new Date(parts[0], parts[1] - 1, parts[2])
 }
 
-function formatReadableDateRange(startDate, endDate) {
+function formatReadableDateRange(startDate, endDate, startTime, endTime) {
   const start = parseIsoParts(startDate)
   if (!start) return startDate || "—"
+
+  const hasTimes = Boolean(startTime || endTime)
+  const resolvedStartTime = startTime || "00:00"
+  const resolvedEndTime = endTime || resolvedStartTime
+
   if (!endDate || endDate === startDate) {
-    return fullDateFmt.format(start)
+    return hasTimes
+      ? `${fullDateFmt.format(start)}, ${resolvedStartTime} – ${resolvedEndTime}`
+      : fullDateFmt.format(start)
   }
   const end = parseIsoParts(endDate)
   if (!end) return fullDateFmt.format(start)
-  return `${fullDateFmt.format(start)} – ${fullDateFmt.format(end)}`
+  return hasTimes
+    ? `${fullDateFmt.format(start)} ${resolvedStartTime} – ${fullDateFmt.format(end)} ${resolvedEndTime}`
+    : `${fullDateFmt.format(start)} – ${fullDateFmt.format(end)}`
 }
 
 function buildEventsByDateMap(events) {
@@ -245,7 +254,11 @@ export function EventsCalendarView({
                     <button
                       key={`${evt.id || evt.title}-${idx}`}
                       type="button"
-                      title={`${evt.title} (${evt.category} · ${evt.status})`}
+                      title={`${evt.title}${
+                        evt.startTime
+                          ? ` (${evt.startTime}${evt.endTime ? `–${evt.endTime}` : ""})`
+                          : ""
+                      } · ${evt.category} · ${evt.status}`}
                       aria-label={`Inspect event ${evt.title}`}
                       onMouseDown={(e) => e.stopPropagation()}
                       onClick={(e) => {
@@ -266,7 +279,11 @@ export function EventsCalendarView({
               {/* Compact clickable event label for quick visual scanning */}
               <button
                 type="button"
-                title={dayEvents[0].title}
+                title={
+                  dayEvents[0].startTime
+                    ? `${dayEvents[0].title} (${dayEvents[0].startTime}${dayEvents[0].endTime ? `–${dayEvents[0].endTime}` : ""})`
+                    : dayEvents[0].title
+                }
                 onMouseDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation()
@@ -421,12 +438,14 @@ export function EventsCalendarView({
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                     <CalendarDays className="size-3.5" />
-                    Date Range
+                    Date &amp; Time
                   </span>
-                  <span className="text-xs font-medium">
+                  <span className="text-right text-xs font-medium">
                     {formatReadableDateRange(
                       selectedEvent.startDate,
-                      selectedEvent.endDate
+                      selectedEvent.endDate,
+                      selectedEvent.startTime,
+                      selectedEvent.endTime
                     )}
                   </span>
                 </div>

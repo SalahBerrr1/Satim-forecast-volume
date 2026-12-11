@@ -243,12 +243,12 @@ export function AlertsView() {
     })
   }, [alerts, isCentralAdmin, roleConfig.bankId, roleConfig.institution])
 
-  const openCount = roleScopedAlerts.filter((a) => !a.acknowledged).length
+  const openCount = roleScopedAlerts.filter((a) => !a.is_acknowledged).length
   const highCount = roleScopedAlerts.filter(
-    (a) => a.severity === "High" && !a.acknowledged
+    (a) => a.severity === "High" && !a.is_acknowledged
   ).length
   const mediumCount = roleScopedAlerts.filter(
-    (a) => a.severity === "Medium" && !a.acknowledged
+    (a) => a.severity === "Medium" && !a.is_acknowledged
   ).length
 
   const filteredAlerts = React.useMemo(() => {
@@ -258,7 +258,7 @@ export function AlertsView() {
         severityFilter === "All" || a.severity === severityFilter
       const matchesStatus =
         statusFilter === "All" ||
-        (statusFilter === "Open" ? !a.acknowledged : a.acknowledged)
+        (statusFilter === "Open" ? !a.is_acknowledged : a.is_acknowledged)
       const matchesSearch =
         !q ||
         a.title.toLowerCase().includes(q) ||
@@ -300,6 +300,19 @@ export function AlertsView() {
     setSearchQuery("")
   }
 
+  const refreshAlertsFromDb = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/alerts", { cache: "no-store" })
+      if (!res.ok) return
+      const payload = await res.json()
+      const normalized = normalizeAlertsList(payload)
+      setAlerts(normalized)
+      setStoreAlerts(normalized)
+    } catch {
+      // Keep immediate local update if re-fetch fails
+    }
+  }, [setStoreAlerts])
+
   const handleAcknowledge = async (alert) => {
     if (alert.is_acknowledged) return
 
@@ -330,6 +343,7 @@ export function AlertsView() {
       toast.success(`Acknowledged ${alert.id}`, {
         description: alert.title,
       })
+      await refreshAlertsFromDb()
     } catch (err) {
       toast.error("Failed to acknowledge alert", {
         description: err?.message || "Please try again.",
@@ -339,7 +353,7 @@ export function AlertsView() {
 
   const handleAcknowledgeAll = async () => {
     const openIds = roleScopedAlerts
-      .filter((a) => a.is_acknowledged === false)
+      .filter((a) => !a.is_acknowledged)
       .map((a) => a.id)
 
     if (openIds.length === 0) return
@@ -373,6 +387,7 @@ export function AlertsView() {
       )
       acknowledgeAllStoreAlerts()
       toast.success("All alerts acknowledged")
+      await refreshAlertsFromDb()
     } catch (err) {
       toast.error("Failed to acknowledge all alerts", {
         description: err?.message || "Please try again.",
@@ -380,13 +395,13 @@ export function AlertsView() {
     }
   }
 
-  const unacknowledgedAlerts = React.useMemo(
-    () => filteredAlerts.filter((a) => a.is_acknowledged === false),
+  const activeAlerts = React.useMemo(
+    () => filteredAlerts.filter((a) => !a.is_acknowledged),
     [filteredAlerts]
   )
 
   const acknowledgedAlerts = React.useMemo(
-    () => filteredAlerts.filter((a) => a.is_acknowledged === true),
+    () => filteredAlerts.filter((a) => a.is_acknowledged),
     [filteredAlerts]
   )
 
@@ -604,23 +619,23 @@ export function AlertsView() {
         </Card>
       ) : (
         <div className="space-y-8">
-          {/* Section 1: Unacknowledged (Action Needed) */}
+          {/* Section 1: Action Needed */}
           <section className="space-y-3">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold tracking-wide text-foreground uppercase">
-                Unacknowledged (Action Needed)
+                Action Needed
               </h3>
               <Badge
                 variant={
-                  unacknowledgedAlerts.length > 0 ? "destructive" : "secondary"
+                  activeAlerts.length > 0 ? "destructive" : "secondary"
                 }
                 className="text-[11px]"
               >
-                {unacknowledgedAlerts.length}
+                {activeAlerts.length}
               </Badge>
             </div>
 
-            {unacknowledgedAlerts.length === 0 ? (
+            {activeAlerts.length === 0 ? (
               <Card className="border-dashed">
                 <CardContent className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
                   <CheckCircle2 className="size-4 text-emerald-600" />
@@ -629,7 +644,7 @@ export function AlertsView() {
               </Card>
             ) : (
               <div className="grid gap-4 md:grid-cols-2">
-                {unacknowledgedAlerts.map((alert) => {
+                {activeAlerts.map((alert) => {
                   const style =
                     SEVERITY_STYLES[alert.severity] || SEVERITY_STYLES.Low
                   const SeverityIcon = style.icon
@@ -734,12 +749,12 @@ export function AlertsView() {
             )}
           </section>
 
-          {/* Section 2: Acknowledged (History) */}
+          {/* Section 2: History / Acknowledged */}
           {acknowledgedAlerts.length > 0 && (
             <section className="space-y-3">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
-                  Acknowledged (History)
+                  History / Acknowledged
                 </h3>
                 <Badge variant="outline" className="text-[11px]">
                   {acknowledgedAlerts.length}

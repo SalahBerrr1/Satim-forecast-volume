@@ -133,6 +133,19 @@ export function DashboardView() {
     }, 1000)
   }
 
+  const refreshAlertsFromDb = React.useCallback(async () => {
+    try {
+      const res = await fetch("/api/alerts", { cache: "no-store" })
+      if (!res.ok) return
+      const payload = await res.json()
+      const normalized = normalizeAlertsList(payload)
+      setAlerts(normalized)
+      setStoreAlerts(normalized)
+    } catch {
+      // Keep optimistic local state if background sync fails
+    }
+  }, [setStoreAlerts])
+
   const acknowledgeAlert = React.useCallback(
     async (alertId, toastId) => {
       try {
@@ -161,19 +174,22 @@ export function DashboardView() {
         )
         acknowledgeStoreAlert(alertId)
         toast.success("Alert acknowledged")
+        await refreshAlertsFromDb()
       } catch (err) {
         toast.error("Failed to acknowledge alert", {
           description: err?.message || "Please try again.",
         })
       }
     },
-    [acknowledgeStoreAlert]
+    [acknowledgeStoreAlert, refreshAlertsFromDb]
   )
 
   React.useEffect(() => {
     if (isAlertsLoading) return
     const unacknowledgedCritical = alerts.filter(
-      (a) => a.is_acknowledged === false && a.severity === "High"
+      (a) =>
+        a.is_acknowledged === false &&
+        String(a.severity || "").toLowerCase() === "high"
     )
 
     for (const alert of unacknowledgedCritical) {

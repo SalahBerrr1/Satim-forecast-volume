@@ -1,3 +1,5 @@
+// app/api/alerts/route.js
+
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
@@ -14,36 +16,64 @@ export async function GET() {
     return NextResponse.json(data)
 }
 
+
 export async function POST(request) {
-    const supabase = await createClient()
-    const body = await request.json()
+    const supabase = await createClient();
+    const body = await request.json();
 
-    const newAlert = {
-        message: body.message || body.title || 'REMINDER: Upcoming high-impact event.',
-        severity: (body.severity || 'high').toLowerCase(),
-        is_acknowledged: body.is_acknowledged ?? false,
-        ...(body.bank_id !== undefined ? { bank_id: body.bank_id } : {}),
-    }
+    const newEvent = {
+        ...body,
+        impact: body.impact ? body.impact.toLowerCase() : 'medium',
+        status: 'pending',
+        bank_id: '11111111-1111-1111-1111-111111111111',
+        created_by: 'b3a39161-e414-4089-97f5-00cb0a0ae01b'
+    };
 
+    // 1. Insert the event
     const { data, error } = await supabase
-        .from('alerts')
-        .insert([newAlert])
-        .select()
+        .from('events')
+        .insert([newEvent])
+        .select();
 
     if (error) {
-        return NextResponse.json(
-            [
-                {
-                    id: `rem-${Date.now()}`,
-                    ...newAlert,
-                    created_at: new Date().toISOString(),
-                },
-            ],
-            { status: 201 }
-        )
+        console.error("Database Error:", error);
+        return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json(data, { status: 201 })
+    // 2. If High Impact, create the alert AND trigger Make.com
+    if (newEvent.impact === 'high') {
+        const alertMessage = `Expected Volume Peak due to: ${newEvent.title}`;
+
+        // Insert alert into Supabase
+        await supabase.from('alerts').insert([{
+            message: alertMessage,
+            severity: 'high',
+            bank_id: newEvent.bank_id,
+            is_acknowledged: false
+        }]);
+
+        // --- NEW: Trigger Make.com Webhook ---
+        if (process.env.MAKE_WEBHOOK_URL) {
+            try {
+                await fetch(process.env.MAKE_WEBHOOK_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: alertMessage,
+                        severity: 'high',
+                        event_title: newEvent.title,
+                        predicted_volume: 2500 // You can pass a real volume if you have it here
+                    }),
+                });
+                console.log('✅ Make.com webhook triggered successfully!');
+            } catch (webhookError) {
+                console.error('❌ Failed to trigger Make.com webhook:', webhookError);
+            }
+        }
+        // --- END NEW ---
+    }
+
+    return NextResponse.json(data, { status: 201 });
 }
 
 // PATCH: Acknowledge an alert

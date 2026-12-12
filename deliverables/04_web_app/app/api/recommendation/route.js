@@ -22,7 +22,7 @@ export async function POST(request) {
             messages: [
                 {
                     role: "system",
-                    content: "You are a FinTech Infrastructure AI. Write a 2-sentence explanation for why the operator needs to take this action. Cite the exact facts provided. Be concise, professional, and reassuring."
+                    content: "You are a payment-volume forecasting assistant. Write a 2-sentence explanation of the expected volume peak and the suggested verification. Cite only the facts provided. Never mention infrastructure, servers, saturation or overload: without a comparison with bank capacity this is only an expected volume peak."
                 },
                 { role: "user", content: facts }
             ],

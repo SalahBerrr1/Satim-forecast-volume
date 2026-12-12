@@ -24,24 +24,20 @@ import { Skeleton } from "@/components/ui/skeleton"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
-function resolveInstantAction(peakVolume) {
-  if (peakVolume > 2000) {
+// Volume-based decision support only. Without a comparison with bank capacity (capacity_tx_per_hour) the forecast is
+// an "expected volume peak", never an infrastructure overload — so no server/scaling advice is given here.
+function resolveInstantAction(peakVolume, averageVolume) {
+  const ratio = averageVolume > 0 ? peakVolume / averageVolume : 0
+  if (ratio >= 1.3) {
     return {
-      action: "Provision 2 Additional Servers",
-      headline: "Suggested Action: Provision 2 Additional Servers",
+      action: "Brief the operations team and review the expected volume peak",
+      headline: "Expected volume peak: prepare the operations team",
       isWarning: true,
     }
   }
-  if (peakVolume < 1000) {
-    return {
-      action: "Scale Down 1 Server",
-      headline: "Suggested Action: Scale Down 1 Server",
-      isWarning: false,
-    }
-  }
   return {
-    action: "No infrastructure changes required",
-    headline: "Suggested Action: No Infrastructure Changes Required",
+    action: "No expected volume peak in this window",
+    headline: "No expected volume peak in this window",
     isWarning: false,
   }
 }
@@ -55,7 +51,7 @@ function buildFallbackExplanation({
   const peakStr = numberFormatter.format(peakVolume)
   const avgStr = numberFormatter.format(averageVolume)
   const driver = eventName || "normal seasonality"
-  return `Predicted peak volume is expected to reach ${peakStr} tx, compared to the historical average of ${avgStr} tx, primarily driven by ${driver}. Advisory: ${action} to keep clearing latency within SLA thresholds.`
+  return `Predicted peak volume is expected to reach ${peakStr} tx, compared to the historical average of ${avgStr} tx, primarily driven by ${driver}. Suggested verification: ${action}.`
 }
 
 function calculateConfidenceFromForecast(forecastPoints) {
@@ -141,8 +137,8 @@ export function AiCopilotBanner({
   )
 
   const { action, headline, isWarning } = React.useMemo(
-    () => resolveInstantAction(peakVolume),
-    [peakVolume]
+    () => resolveInstantAction(peakVolume, averageVolume),
+    [peakVolume, averageVolume]
   )
 
   const pctVsAverage = React.useMemo(() => {
@@ -359,7 +355,7 @@ export function AiCopilotBanner({
         </div>
       </CardContent>
 
-      {/* Official Infrastructure Advisory Alert */}
+      {/* Decision-support advisory (volume only; capacity is compared in the capacity watch) */}
       <CardFooter className="pt-0 pb-5">
         <div
           role="alert"
@@ -396,7 +392,7 @@ export function AiCopilotBanner({
               {headline}
             </p>
             <p className="text-xs text-muted-foreground">
-              Manual approval required by infrastructure team
+              Decision support only: a person confirms every action
             </p>
           </div>
         </div>

@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { createClient } from "@/lib/supabase/client"
 
 export const ROLES = [
   {
@@ -27,8 +26,8 @@ export const ROLES = [
     label: "Bank Admin",
     shortLabel: "Bank Admin",
     scope: "Institution",
-    bankId: "11111111-1111-1111-1111-111111111111",
-    institution: "BNA Bank",
+    bankId: null,
+    institution: "Your bank",
     description:
       "Institution-level forecasting, alert routing, and team management.",
     permissions: [
@@ -44,8 +43,8 @@ export const ROLES = [
     label: "Bank User",
     shortLabel: "Analyst",
     scope: "Operations",
-    bankId: "11111111-1111-1111-1111-111111111111",
-    institution: "BNA Bank",
+    bankId: null,
+    institution: "Your bank",
     description:
       "Monitor daily volume forecasts, upcoming events, and operational alerts.",
     permissions: [
@@ -77,115 +76,38 @@ export function RoleProvider({ children }) {
   const [userProfile, setUserProfile] = React.useState(null)
   const [isLoadingRole, setIsLoadingRole] = React.useState(true)
 
-  // Strictly derive role and bank from the authenticated Supabase session + profiles table
+  // Role and bank come from the server-side session (/api/auth/me reads them from the database on every request).
   React.useEffect(() => {
     let isMounted = true
-    const supabase = createClient()
-
-    async function syncAuthProfile() {
+    async function syncSessionProfile() {
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser()
-
+        const res = await fetch("/api/auth/me", { cache: "no-store" })
         if (!isMounted) return
-
-        if (!user) {
+        if (!res.ok) {
           setUserProfile(null)
           setRoleState(DEFAULT_ROLE_ID)
           return
         }
-
-        let profileRow = null
-        const byId = await supabase
-          .from("profiles")
-          .select("*")
-          .eq("id", user.id)
-          .maybeSingle()
-
-        if (!byId.error && byId.data) {
-          profileRow = byId.data
-        } else if (user.email) {
-          const byEmail = await supabase
-            .from("profiles")
-            .select("*")
-            .eq("email", user.email)
-            .maybeSingle()
-          if (!byEmail.error && byEmail.data) {
-            profileRow = byEmail.data
-          }
-        }
-
-        if (!isMounted) return
-
-        let bankName =
-          profileRow?.bank_name ||
-          profileRow?.institution ||
-          profileRow?.banks?.name ||
-          null
-
-        const bankId = profileRow?.bank_id ?? null
-
-        if (!bankName && bankId) {
-          const bankRes = await supabase
-            .from("banks")
-            .select("name")
-            .eq("id", bankId)
-            .maybeSingle()
-          if (!bankRes.error && bankRes.data?.name) {
-            bankName = bankRes.data.name
-          }
-        }
-
-        if (!isMounted) return
-
-        const resolvedRole =
-          normalizeProfileRole(profileRow?.role) || DEFAULT_ROLE_ID
-
-        const nextProfile = {
-          id: user.id,
-          email: profileRow?.email || user.email || "",
-          fullName:
-            profileRow?.full_name ||
-            profileRow?.name ||
-            user.user_metadata?.full_name ||
-            user.email?.split("@")[0] ||
-            "User",
+        const { user } = await res.json()
+        const resolvedRole = normalizeProfileRole(user?.role) || DEFAULT_ROLE_ID
+        setUserProfile({
+          id: user.userId,
+          email: user.email || "",
+          fullName: user.fullName || user.email?.split("@")[0] || "User",
           role: resolvedRole,
-          bankId,
-          bankName,
-        }
-
-        setUserProfile(nextProfile)
+          bankId: user.bankId ?? null,
+          bankName: user.bankName ?? null,
+        })
         setRoleState(resolvedRole)
       } catch {
-        if (isMounted) {
-          setRoleState(DEFAULT_ROLE_ID)
-        }
+        if (isMounted) setRoleState(DEFAULT_ROLE_ID)
       } finally {
-        if (isMounted) {
-          setIsLoadingRole(false)
-        }
+        if (isMounted) setIsLoadingRole(false)
       }
     }
-
-    syncAuthProfile()
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (!session?.user) {
-        setUserProfile(null)
-        setRoleState(DEFAULT_ROLE_ID)
-        setIsLoadingRole(false)
-        return
-      }
-      syncAuthProfile()
-    })
-
+    syncSessionProfile()
     return () => {
       isMounted = false
-      subscription?.unsubscribe()
     }
   }, [])
 

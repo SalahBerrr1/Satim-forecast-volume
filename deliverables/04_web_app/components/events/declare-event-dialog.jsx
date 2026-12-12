@@ -35,16 +35,32 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 
-export const EVENT_CATEGORIES = ["Holiday", "Commercial", "Sports", "Maintenance"]
+// Declared-event types of the challenge dataset (a bank declares its own events; the national calendar is managed centrally)
+export const EVENT_CATEGORIES = [
+  "promotion commerçant",
+  "campagne de souscription",
+  "campagne de factures",
+  "tranche AADL",
+  "mise en service d'un service numérique",
+  "maintenance ou incident planifié",
+  "billetterie en ligne",
+]
+export const EVENT_CHANNELS = ["TPE", "GAB", "ECOMMERCE", "MOBILE", "GUICHET"]
+export const EVENT_VISIBILITY = [
+  { value: "soumis_validation", label: "Submitted for central validation" },
+  { value: "publié_immédiatement", label: "Published once validated by the central admin" },
+  { value: "organisation_uniquement", label: "My bank only (validated by my bank admin)" },
+]
 export const EVENT_IMPACT_LEVELS = ["High", "Medium", "Low"]
 
-let fallbackSessionEventCounter = 1
-
 const CATEGORY_DEFAULT_IMPACT = {
-  Holiday: "High",
-  Commercial: "High",
-  Sports: "Medium",
-  Maintenance: "Low",
+  "promotion commerçant": "Medium",
+  "campagne de souscription": "High",
+  "campagne de factures": "Medium",
+  "tranche AADL": "High",
+  "mise en service d'un service numérique": "Medium",
+  "maintenance ou incident planifié": "High",
+  "billetterie en ligne": "High",
 }
 
 const declareEventSchema = z
@@ -57,10 +73,12 @@ const declareEventSchema = z
     startTime: z.string().min(1, "Start Time is required.").default("09:00"),
     endDate: z.string().optional().default(""),
     endTime: z.string().min(1, "End Time is required.").default("17:00"),
-    category: z.enum(["Holiday", "Commercial", "Sports", "Maintenance"], {
+    category: z.enum(EVENT_CATEGORIES, {
       error: "Please select a category.",
     }),
     impact: z.enum(["High", "Medium", "Low"]),
+    channels: z.array(z.enum(EVENT_CHANNELS)).min(1, "Select at least one channel."),
+    visibility: z.enum(["soumis_validation", "publié_immédiatement", "organisation_uniquement"]),
   })
   .refine(
     (data) =>
@@ -91,8 +109,10 @@ const DEFAULT_FORM_VALUES = {
   startTime: "09:00",
   endDate: "",
   endTime: "17:00",
-  category: "Holiday",
-  impact: "High",
+  category: "promotion commerçant",
+  impact: "Medium",
+  channels: ["MOBILE"],
+  visibility: "soumis_validation",
 }
 
 function toIsoDateOnly(value) {
@@ -136,11 +156,11 @@ function formatDisplayDate(isoStr) {
 }
 
 function normalizeCategory(value) {
-  if (!value || typeof value !== "string") return "Commercial"
+  if (!value || typeof value !== "string") return EVENT_CATEGORIES[0]
   const match = EVENT_CATEGORIES.find(
     (cat) => cat.toLowerCase() === value.trim().toLowerCase()
   )
-  return match || "Commercial"
+  return match || EVENT_CATEGORIES[0]
 }
 
 function normalizeImpact(value) {
@@ -253,10 +273,9 @@ export function DeclareEventDialog({
         end_time: combineDateAndTimeIso(resolvedEndDate, values.endTime),
         category: values.category,
         impact: values.impact,
-        bank_id: isCentralAdmin
-          ? null
-          : roleConfig.bankId || "11111111-1111-1111-1111-111111111111",
-        status: isCentralAdmin ? "approved" : "pending",
+        channels: values.channels,
+        visibility: values.visibility,
+        // bank and status are decided by the server: the user's own bank, always pending until validated
       }
 
       const res = await fetch("/api/events", {
@@ -275,32 +294,17 @@ export function DeclareEventDialog({
       const createdRaw = Array.isArray(payload) ? payload[0] : payload
       const createdEvent = normalizeEvent(createdRaw)
 
-      // Track newly created event in global state for live forecast simulation
-      addSessionEvent(
-        createdEvent || {
-          id: `session-${fallbackSessionEventCounter++}`,
-          title: values.title.trim(),
-          category: values.category,
-          impact: values.impact,
-          startDate: values.startDate,
-          endDate: resolvedEndDate,
-          status: isCentralAdmin ? "Approved" : "Pending",
-        }
-      )
+      if (createdEvent) addSessionEvent(createdEvent)
 
       reset(DEFAULT_FORM_VALUES)
       onOpenChange(false)
 
-      toast.success(
-        isCentralAdmin
-          ? "Global Event Published"
-          : "Event Declared Successfully",
-        {
-          description: isCentralAdmin
-            ? `"${values.title.trim()}" is approved and visible across all banks.`
-            : `"${values.title.trim()}" has been submitted for approval.`,
-        }
-      )
+      toast.success("Event declared — pending validation", {
+        description:
+          values.visibility === "organisation_uniquement"
+            ? `"${values.title.trim()}" waits for your bank admin. It changes no forecast until approved.`
+            : `"${values.title.trim()}" waits for the central admin. It changes no forecast until approved.`,
+      })
 
       triggerEventsRefresh()
       onEventCreated?.(createdEvent, values)
@@ -563,6 +567,60 @@ export function DeclareEventDialog({
                 </p>
               )}
             </div>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label>Channels concerned</Label>
+            <Controller
+              control={control}
+              name="channels"
+              render={({ field }) => (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Channels concerned">
+                  {EVENT_CHANNELS.map((ch) => {
+                    const on = field.value?.includes(ch)
+                    return (
+                      <Button
+                        key={ch}
+                        type="button"
+                        size="sm"
+                        variant={on ? "default" : "outline"}
+                        aria-pressed={on}
+                        onClick={() =>
+                          field.onChange(on ? field.value.filter((c) => c !== ch) : [...(field.value || []), ch])
+                        }
+                      >
+                        {ch}
+                      </Button>
+                    )
+                  })}
+                </div>
+              )}
+            />
+            {errors.channels && (
+              <p className="text-xs font-medium text-red-600 dark:text-red-400">{errors.channels.message}</p>
+            )}
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="declare-event-visibility">Visibility</Label>
+            <Controller
+              control={control}
+              name="visibility"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger id="declare-event-visibility" className="w-full">
+                    <SelectValue placeholder="Select visibility" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {EVENT_VISIBILITY.map((v) => (
+                      <SelectItem key={v.value} value={v.value}>
+                        {v.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
           </div>
 
           <DialogFooter className="mt-2">

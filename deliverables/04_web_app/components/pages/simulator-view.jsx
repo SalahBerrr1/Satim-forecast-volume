@@ -10,7 +10,7 @@ import {
 import { useRole } from "@/components/providers/role-provider"
 import { useFintechStore } from "@/store/use-fintech-store"
 import { normalizeForecastData } from "@/lib/api-mappers"
-import { SystemHealthCard } from "@/components/dashboard/system-health-card"
+import { CapacityWatchCard } from "@/components/dashboard/capacity-watch-card"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
 import {
   Card,
@@ -105,12 +105,6 @@ export function SimulatorView() {
     return Math.round(peak.forecast ?? 0)
   }, [forecastPoints])
 
-  const averageVolume = React.useMemo(() => {
-    const hist = simulatedForecastData.filter((d) => d.historical != null)
-    if (hist.length === 0) return 1200
-    const sum = hist.reduce((acc, p) => acc + (p.historical ?? 0), 0)
-    return Math.round(sum / hist.length)
-  }, [simulatedForecastData])
 
   return (
     <div className="flex flex-col gap-6">
@@ -134,7 +128,7 @@ export function SimulatorView() {
             </Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
-            Stress-test server capacity by simulating unexpected transaction volume surges.
+            Manual scenario: apply your own percentage to the model forecast to see how an unexpected surge would compare. This is not a model forecast; declared events change forecasts only once approved.
           </p>
         </div>
 
@@ -236,10 +230,9 @@ export function SimulatorView() {
           </CardContent>
         </Card>
 
-        <SystemHealthCard
-          maxVolume={peakVolume}
-          averageVolume={averageVolume}
-          isForecastMode={isForecastMode}
+        <CapacityWatchCard
+          peakP90={forecastPoints.reduce((m, p) => Math.max(m, p.upper_bound ?? p.forecast ?? 0), 0)}
+          hasForecast={forecastPoints.length > 0}
         />
       </div>
 

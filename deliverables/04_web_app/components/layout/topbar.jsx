@@ -14,7 +14,6 @@ import {
   LogOut,
   CircleUserRound,
 } from "lucide-react"
-import { createClient } from "@/lib/supabase/client"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -66,8 +65,7 @@ export function Topbar({ onOpenMobileMenu, onToggleCollapse, collapsed }) {
     if (isSigningOut) return
     setIsSigningOut(true)
     try {
-      const supabase = createClient()
-      await supabase.auth.signOut()
+      await fetch("/api/auth/logout", { method: "POST" })
       toast.success("Logged out successfully")
       router.push("/login")
       router.refresh()

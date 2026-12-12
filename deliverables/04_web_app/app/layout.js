@@ -1,3 +1,4 @@
+import { Suspense } from "react"
 import { Geist, Geist_Mono } from "next/font/google"
 import "./globals.css"
 import { RoleProvider } from "@/components/providers/role-provider"
@@ -31,7 +32,10 @@ export default function RootLayout({ children }) {
     >
       <body className="min-h-full bg-background font-sans text-foreground">
         <RoleProvider>
-          <DashboardLayout>{children}</DashboardLayout>
+          <DashboardLayout>
+            {/* Pages read the clock and per-user data: stream them at request time (Cache Components) */}
+            <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Loading…</div>}>{children}</Suspense>
+          </DashboardLayout>
           <Toaster position="top-right" />
         </RoleProvider>
       </body>

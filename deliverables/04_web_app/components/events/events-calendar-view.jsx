@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useRole } from "@/components/providers/role-provider"
+import { EventAuditTrail } from "@/components/events/event-audit-trail"
 import { Calendar } from "@/components/ui/calendar"
 import {
   Dialog,
@@ -470,6 +471,8 @@ export function EventsCalendarView({
                   </Badge>
                 </div>
               </div>
+
+              <EventAuditTrail key={selectedEvent.id} eventId={selectedEvent.id} />
 
               <DialogFooter className="mt-2 flex-col gap-2 sm:flex-row sm:justify-between">
                 {isSelectedPending && canApproveEvents ? (

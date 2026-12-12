@@ -1,70 +1,44 @@
-import { createServerClient } from "@supabase/ssr"
 import { NextResponse } from "next/server"
+import { jwtVerify } from "jose"
 
-function redirectWithCookies(targetPath, request, supabaseResponse) {
-  const url = request.nextUrl.clone()
-  url.pathname = targetPath
-  url.search = ""
+// Optimistic check only (see Next.js docs: Proxy is not a full authorization layer):
+// pages require a validly signed session cookie, otherwise redirect to /login.
+// Real authorization happens in every route handler (getSession) and in PostgreSQL Row Level Security.
+const SESSION_COOKIE = "satim_session"
 
-  const redirectResponse = NextResponse.redirect(url)
-  supabaseResponse.cookies.getAll().forEach((cookie) => {
-    redirectResponse.cookies.set(cookie)
-  })
-  return redirectResponse
+async function hasValidSession(request) {
+  const token = request.cookies.get(SESSION_COOKIE)?.value
+  const secret = process.env.SESSION_SECRET
+  if (!token || !secret) return false
+  try {
+    await jwtVerify(token, new TextEncoder().encode(secret), { algorithms: ["HS256"] })
+    return true
+  } catch {
+    return false
+  }
 }
 
 export async function proxy(request) {
-  let supabaseResponse = NextResponse.next({
-    request,
-  })
-
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll()
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => {
-            request.cookies.set(name, value)
-          })
-          supabaseResponse = NextResponse.next({
-            request,
-          })
-          cookiesToSet.forEach(({ name, value, options }) => {
-            supabaseResponse.cookies.set(name, value, options)
-          })
-        },
-      },
-    }
-  )
-
-  // Refresh the auth token and validate the active user session with Supabase
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
   const { pathname } = request.nextUrl
-  const isLoginRoute = pathname === "/login" || pathname.startsWith("/login/")
-  const isAuthCallbackRoute =
-    pathname === "/auth/callback" || pathname.startsWith("/auth/callback/")
-  const isPublicRoute = isLoginRoute || isAuthCallbackRoute
+  const isLogin = pathname === "/login" || pathname.startsWith("/login/")
+  const signedIn = await hasValidSession(request)
 
-  if (!user && !isPublicRoute) {
-    return redirectWithCookies("/login", request, supabaseResponse)
+  if (!signedIn && !isLogin) {
+    const url = request.nextUrl.clone()
+    url.pathname = "/login"
+    url.search = ""
+    return NextResponse.redirect(url)
   }
-
-  if (user && isLoginRoute) {
-    return redirectWithCookies("/dashboard", request, supabaseResponse)
+  if (signedIn && isLogin) {
+    const url = request.nextUrl.clone()
+    url.pathname = "/dashboard"
+    url.search = ""
+    return NextResponse.redirect(url)
   }
-
-  return supabaseResponse
+  return NextResponse.next()
 }
 
 export const config = {
-  matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
-  ],
+  // API routes answer 401 JSON themselves; static assets are never gated.
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 }

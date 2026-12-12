@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 export default function ApprovalsPage() {
   const router = useRouter()
   const { roleKey, isLoadingRole } = useRole()
-  const isBankAdmin = roleKey === "bank_admin"
+  const isBankAdmin = roleKey === "bank_admin" || roleKey === "central_admin"
 
   React.useEffect(() => {
     if (!isLoadingRole && !isBankAdmin) {
@@ -35,7 +35,7 @@ export default function ApprovalsPage() {
           <ShieldAlert className="size-8 text-destructive" />
           <h2 className="text-lg font-semibold">Unauthorized</h2>
           <p className="text-sm text-muted-foreground">
-            This page is restricted to Bank Admins. Redirecting to the
+            This page is restricted to administrators. Redirecting to the
             dashboard...
           </p>
         </CardContent>

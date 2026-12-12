@@ -11,7 +11,6 @@ import {
   User,
 } from "lucide-react"
 import { toast } from "sonner"
-import { createClient } from "@/lib/supabase/client"
 import {
   Card,
   CardContent,
@@ -25,28 +24,14 @@ import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 
+// Seeded local demo accounts (deliverables/database/seed.mjs). Buttons only pre-fill the email:
+// demo passwords are documented in deliverables/README.md, never shipped in the browser bundle.
 const DEMO_LOGIN_ROLES = [
-  {
-    id: "Central Admin",
-    label: "Login as Central Admin",
-    email: "admin@satim.dz",
-    password: "123123",
-    icon: ShieldCheck,
-  },
-  {
-    id: "Bank Admin",
-    label: "Login as Bank Admin",
-    email: "admin@bna.dz",
-    password: "123123",
-    icon: Building2,
-  },
-  {
-    id: "Bank User",
-    label: "Login as Bank User",
-    email: "user@bna.dz",
-    password: "123123",
-    icon: User,
-  },
+  { id: "Central Admin", label: "Central Admin", email: "supervision.centrale@switch-dz.org", icon: ShieldCheck },
+  { id: "Bank Admin", label: "Bank Admin · BNK_01", email: "monetique.admin@bnk01.dz", icon: Building2 },
+  { id: "Bank User", label: "Bank User · BNK_01", email: "switch.ops@bnk01.dz", icon: User },
+  { id: "Bank Admin", label: "Bank Admin · BNK_02", email: "paiements.admin@bnk02.dz", icon: Building2 },
+  { id: "Bank User", label: "Bank User · BNK_02", email: "ebanking.ops@bnk02.dz", icon: User },
 ]
 
 export default function LoginPage() {
@@ -67,17 +52,16 @@ export default function LoginPage() {
     if (targetRole) setActiveDemoRole(targetRole)
 
     try {
-      const supabase = createClient()
-      const { error: signInError } = await supabase.auth.signInWithPassword({
-        email: targetEmail.trim(),
-        password: targetPassword,
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail.trim(), password: targetPassword }),
       })
-
-      if (signInError) {
-        setError(signInError.message)
-        toast.error("Sign in failed", {
-          description: signInError.message,
-        })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        const message = body?.error || `Sign in failed (${res.status})`
+        setError(message)
+        toast.error("Sign in failed", { description: message })
         return
       }
 
@@ -104,13 +88,12 @@ export default function LoginPage() {
     })
   }
 
-  const handleQuickLogin = async (demoRole) => {
-    await signInAndRedirect({
-      targetEmail: demoRole.email,
-      targetPassword: demoRole.password,
-      targetRole: demoRole.id,
-    })
+  const handleQuickLogin = (demoRole) => {
+    setEmail(demoRole.email)
+    setError(null)
+    toast.info(`${demoRole.label}: enter the demo password`, { description: "Demo passwords are listed in deliverables/README.md" })
   }
+
 
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-muted/30 px-4 py-12">
@@ -143,10 +126,10 @@ export default function LoginPage() {
             <div className="grid gap-2">
               {DEMO_LOGIN_ROLES.map((item) => {
                 const Icon = item.icon
-                const isThisLoading = isLoading && activeDemoRole === item.id
+                const isThisLoading = isLoading && activeDemoRole === item.label
                 return (
                   <Button
-                    key={item.id}
+                    key={item.email}
                     type="button"
                     variant={item.id === "Central Admin" ? "default" : "outline"}
                     className="w-full justify-start gap-2"
@@ -179,7 +162,7 @@ export default function LoginPage() {
                 id="login-email"
                 type="email"
                 autoComplete="email"
-                placeholder="admin@satim.dz"
+                placeholder="supervision.centrale@switch-dz.org"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required

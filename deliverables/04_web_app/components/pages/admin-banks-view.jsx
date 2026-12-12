@@ -14,7 +14,6 @@ import {
   Loader2,
 } from "lucide-react"
 import { toast } from "sonner"
-import { createClient } from "@/lib/supabase/client"
 import { useRole } from "@/components/providers/role-provider"
 import {
   Card,
@@ -53,34 +52,13 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 
-const FALLBACK_BANKS = [
-  {
-    id: "11111111-1111-1111-1111-111111111111",
-    name: "BNA",
-    adminEmail: "admin@bna.dz",
-    status: "Active",
-  },
-  {
-    id: "22222222-2222-2222-2222-222222222222",
-    name: "CPA",
-    adminEmail: "admin@cpa.dz",
-    status: "Active",
-  },
-  {
-    id: "33333333-3333-3333-3333-333333333333",
-    name: "BADR",
-    adminEmail: "admin@badr.dz",
-    status: "Suspended",
-  },
-]
-
 function normalizeBank(row) {
   if (!row || typeof row !== "object") return null
   const rawStatus = String(row.status || "Active").toLowerCase()
   const status = rawStatus === "suspended" ? "Suspended" : "Active"
   return {
-    id: String(row.id ?? `bnk-${Math.random().toString(36).slice(2, 8)}`),
-    name: row.name || row.bank_name || "Unnamed Bank",
+    id: String(row.bank_id ?? row.id ?? ""),
+    name: row.bank_name ? `${row.bank_name} (${row.bank_id})` : row.name || "Unnamed Bank",
     adminEmail: row.admin_email || row.adminEmail || row.email || "—",
     status,
   }
@@ -106,24 +84,14 @@ export function AdminBanksView() {
 
     async function loadBanks() {
       try {
-        const supabase = createClient()
-        const { data, error } = await supabase.from("banks").select("*")
-
+        const res = await fetch("/api/banks", { cache: "no-store" })
+        const data = res.ok ? await res.json() : []
         if (!isMounted) return
-
-        if (error || !Array.isArray(data) || data.length === 0) {
-          setBanks(FALLBACK_BANKS)
-        } else {
-          setBanks(data.map(normalizeBank).filter(Boolean))
-        }
+        setBanks(Array.isArray(data) ? data.map(normalizeBank).filter(Boolean) : [])
       } catch {
-        if (isMounted) {
-          setBanks(FALLBACK_BANKS)
-        }
+        if (isMounted) setBanks([])
       } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
+        if (isMounted) setIsLoading(false)
       }
     }
 
@@ -152,110 +120,17 @@ export function AdminBanksView() {
     setAdminEmail("")
   }
 
-  const handleProvisionBank = async (e) => {
+  const demoReadOnly = (action) => toast.info(`${action} is not available in the local demo`, { description: "Users and banks come from the synthetic dataset seed (deliverables/database/seed.mjs); editing them is disabled in the local demo." })
+  const handleProvisionBank = (e) => {
     e.preventDefault()
-    const trimmedName = bankName.trim()
-    const trimmedEmail = adminEmail.trim()
-    if (!trimmedName || !trimmedEmail) return
-
-    setIsSubmitting(true)
-
-    try {
-      const supabase = createClient()
-      const { data, error } = await supabase
-        .from("banks")
-        .insert([
-          {
-            name: trimmedName,
-            admin_email: trimmedEmail,
-            status: "Active",
-          },
-        ])
-        .select()
-
-      const createdRow =
-        !error && Array.isArray(data) && data[0]
-          ? normalizeBank(data[0])
-          : {
-              id: `bnk-${Date.now()}`,
-              name: trimmedName,
-              adminEmail: trimmedEmail,
-              status: "Active",
-            }
-
-      setBanks((prev) => [createdRow, ...prev])
-      resetForm()
-      setDialogOpen(false)
-
-      toast.success("Bank provisioned successfully", {
-        description: `${createdRow.name} (${createdRow.adminEmail}) added to the network.`,
-      })
-    } catch {
-      const localBank = {
-        id: `bnk-${Date.now()}`,
-        name: trimmedName,
-        adminEmail: trimmedEmail,
-        status: "Active",
-      }
-      setBanks((prev) => [localBank, ...prev])
-      resetForm()
-      setDialogOpen(false)
-      toast.success("Bank provisioned", {
-        description: `${localBank.name} added to the clearing network.`,
-      })
-    } finally {
-      setIsSubmitting(false)
-    }
+    demoReadOnly("Provisioning a bank")
+    setIsSubmitting(false)
+    resetForm()
+    setDialogOpen(false)
   }
-
-  const handleSuspendBank = async (bank) => {
-    setBanks((prev) =>
-      prev.map((b) => (b.id === bank.id ? { ...b, status: "Suspended" } : b))
-    )
-    try {
-      const supabase = createClient()
-      await supabase
-        .from("banks")
-        .update({ status: "Suspended" })
-        .eq("id", bank.id)
-    } catch {
-      // Simulated locally if DB update is restricted
-    }
-    toast.warning(`Suspended ${bank.name}`, {
-      description: `Clearing access for ${bank.name} has been suspended.`,
-    })
-  }
-
-  const handleReactivateBank = async (bank) => {
-    setBanks((prev) =>
-      prev.map((b) => (b.id === bank.id ? { ...b, status: "Active" } : b))
-    )
-    try {
-      const supabase = createClient()
-      await supabase
-        .from("banks")
-        .update({ status: "Active" })
-        .eq("id", bank.id)
-    } catch {
-      // Simulated locally if DB update is restricted
-    }
-    toast.success(`Reactivated ${bank.name}`, {
-      description: `${bank.name} is now active on the network.`,
-    })
-  }
-
-  const handleDeleteBank = async (bank) => {
-    setBanks((prev) => prev.filter((b) => b.id !== bank.id))
-    try {
-      const supabase = createClient()
-      await supabase.from("banks").delete().eq("id", bank.id)
-    } catch {
-      // Simulated locally if DB delete is restricted
-    }
-    toast.info(`Deleted ${bank.name}`, {
-      description: `${bank.name} has been removed from the clearing network.`,
-    })
-  }
+  const handleSuspendBank = () => demoReadOnly("Suspending a bank")
+  const handleReactivateBank = () => demoReadOnly("Reactivating a bank")
+  const handleDeleteBank = () => demoReadOnly("Deleting a bank")
 
   // Strictly hidden for Bank Admin and Bank User
   if (!isCentralAdmin) {

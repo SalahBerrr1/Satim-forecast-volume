@@ -16,7 +16,6 @@ import {
   Search,
   Monitor,
   Download,
-  RotateCcw,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
@@ -26,10 +25,6 @@ import {
   normalizeAlertsList,
   normalizeEventsList,
 } from "@/lib/api-mappers"
-import {
-  applyEventSimulation,
-  injectHistoricalCriticalSpike,
-} from "@/lib/event-simulation"
 import { getRiskLevel } from "@/lib/risk-classification"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
 import { EventImpactDonutChart } from "@/components/charts/event-impact-donut-chart"
@@ -85,10 +80,6 @@ export function DashboardView() {
   )
   const isForecastMode = useFintechStore((state) => state.isForecastMode)
   const setForecastMode = useFintechStore((state) => state.setForecastMode)
-  const sessionEvents = useFintechStore((state) => state.sessionEvents)
-  const clearSessionEvents = useFintechStore(
-    (state) => state.clearSessionEvents
-  )
 
   const [forecastData, setForecastData] = React.useState([])
   const [isForecastLoading, setIsForecastLoading] = React.useState(true)
@@ -476,9 +467,10 @@ export function DashboardView() {
       setIsForecastLoading(true)
       setForecastError(null)
       try {
-        const res = await fetch("/api/forecast")
+        const res = await fetch("/api/forecast", { cache: "no-store" })
         if (!res.ok) {
-          throw new Error(`Failed to fetch forecast (${res.status})`)
+          const body = await res.json().catch(() => ({}))
+          throw new Error(body?.error || `Forecast unavailable (${res.status})`)
         }
         const payload = await res.json()
         if (!isMounted) return
@@ -548,29 +540,14 @@ export function DashboardView() {
     }
   }, [])
 
+  // Only what the forecasting backend returns is plotted — no injected spike, no client-side event multiplier.
   const horizonScopedData = React.useMemo(() => {
     const limit = HORIZON_LIMITS[selectedHorizon] ?? 24
-    const spikedData = injectHistoricalCriticalSpike(forecastData, 2.5)
-    const hist = spikedData.filter((d) => d.historical != null)
-    const fcst = spikedData
-      .filter((d) => d.forecast != null && d.historical == null)
-      .slice(0, limit)
+    const hist = forecastData.filter((d) => d.historical != null)
+    const fcst = forecastData.filter((d) => d.forecast != null && d.historical == null).slice(0, limit)
     return [...hist, ...fcst]
   }, [forecastData, selectedHorizon])
-
-  // Live Simulation: apply 2.5x (+150%) spike to the next 24h when a High-impact event was added
-  const simulatedHorizonData = React.useMemo(
-    () => applyEventSimulation(horizonScopedData, sessionEvents, 2.5),
-    [horizonScopedData, sessionEvents]
-  )
-
-  const activeSimulatedEvent = React.useMemo(
-    () =>
-      sessionEvents.find(
-        (evt) => String(evt?.impact || "").trim().toLowerCase() === "high"
-      ) || null,
-    [sessionEvents]
-  )
+  const simulatedHorizonData = horizonScopedData
 
   const historicalPoints = React.useMemo(
     () => simulatedHorizonData.filter((d) => d.historical != null),
@@ -989,33 +966,6 @@ export function DashboardView() {
         </div>
       )}
 
-      {/* Live Event Simulation Banner */}
-      {isForecastMode && activeSimulatedEvent && (
-        <div className="flex flex-col gap-2 rounded-lg border border-orange-500/40 bg-orange-500/10 px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 text-foreground">
-            <TrendingUp className="size-4 shrink-0 text-orange-600 dark:text-orange-400" />
-            <span>
-              <strong>Live Simulation Active:</strong> Applied{" "}
-              <strong className="font-mono">+150% (2.5x)</strong> spike to next
-              24h forecast for High-impact event{" "}
-              <strong>&ldquo;{activeSimulatedEvent.title}&rdquo;</strong>.
-            </span>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            className="w-fit gap-1.5"
-            onClick={() => {
-              clearSessionEvents()
-              toast.info("Reverted to baseline ML forecast")
-            }}
-          >
-            <RotateCcw className="size-3" />
-            Reset Simulation
-          </Button>
-        </div>
-      )}
 
       {/* Current Network Risk Status Indicator above Main Chart */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 shadow-xs">

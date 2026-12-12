@@ -1,64 +1,23 @@
-// app/api/alerts/route.js
+import { NextResponse } from "next/server"
+import { jsonError, mapAlert, withSession } from "@/lib/server/api"
+import { withUser } from "@/lib/server/db"
 
-import { NextResponse } from 'next/server'
-import { createClient } from '@/lib/supabase/server'
+// GET: alerts of the user's bank (all banks for the central admin) — RLS policy alerts_read. Alerts are produced by the
+// forecasting backend from the saved models; the browser never creates them.
+export const GET = withSession(async (session) => {
+  const rows = await withUser(session, async (db) =>
+    (await db.query("SELECT a.*, b.bank_name FROM alerts a JOIN banks b USING (bank_id) ORDER BY a.created_at DESC, a.alert_id DESC LIMIT 500")).rows)
+  return NextResponse.json(rows.map(mapAlert))
+})
 
-export async function GET() {
-    const supabase = await createClient()
-    const { data, error } = await supabase.from('alerts').select('*')
-
-    if (error) {
-        // If alerts table is empty or has an issue, return a mock alert so UI doesn't break
-        return NextResponse.json([
-            { id: 1, title: "Expected Volume Peak", severity: "high", message: "Peak expected at 12:00 due to Cashback Promo" }
-        ])
-    }
-    return NextResponse.json(data)
-}
-
-
-// POST: Create a new alert
-export async function POST(request) {
-    const supabase = await createClient();
-    const body = await request.json();
-
-    const newAlert = {
-        ...body,
-        is_acknowledged: false,
-    };
-
-    const { data, error } = await supabase
-        .from('alerts')
-        .insert([newAlert])
-        .select();
-
-    if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json(data, { status: 201 });
-}
-
-// PATCH: Acknowledge an alert
-export async function PATCH(request) {
-    const supabase = await createClient();
-    const body = await request.json();
-    const { id } = body;
-
-    if (!id) {
-        return NextResponse.json({ error: "Alert ID is required" }, { status: 400 });
-    }
-
-    const { data, error } = await supabase
-        .from('alerts')
-        .update({ is_acknowledged: true })
-        .eq('id', id)
-        .select();
-
-    if (error) {
-        console.error("Acknowledge Error:", error);
-        return NextResponse.json({ error: error.message }, { status: 500 });
-    }
-
-    return NextResponse.json(data);
-}
+// PATCH { id }: acknowledge an alert of the user's own bank.
+export const PATCH = withSession(async (session, request) => {
+  const { id } = await request.json().catch(() => ({}))
+  if (!id) return jsonError(400, "Alert id is required")
+  const row = await withUser(session, async (db) =>
+    (await db.query(
+      `UPDATE alerts SET status = 'acknowledged', acknowledged_by = $2, acknowledged_at = now()
+        WHERE alert_id = $1 RETURNING *`, [id, session.userId])).rows[0])
+  if (!row) return jsonError(404, "Alert not found")
+  return NextResponse.json(mapAlert(row))
+})

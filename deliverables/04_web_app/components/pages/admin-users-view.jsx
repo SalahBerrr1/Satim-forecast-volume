@@ -15,7 +15,6 @@ import {
   X,
 } from "lucide-react"
 import { toast } from "sonner"
-import { createClient } from "@/lib/supabase/client"
 import { useRole } from "@/components/providers/role-provider"
 import {
   Card,
@@ -68,37 +67,6 @@ import {
 
 const ALLOWED_ROLES = ["Central Admin", "Bank Admin"]
 
-const FALLBACK_USERS = [
-  {
-    id: "usr-001",
-    name: "Amina Benali",
-    email: "a.benali@bna.dz",
-    role: "Bank Admin",
-    status: "Active",
-  },
-  {
-    id: "usr-002",
-    name: "Karim Mansouri",
-    email: "k.mansouri@bna.dz",
-    role: "Bank User",
-    status: "Active",
-  },
-  {
-    id: "usr-003",
-    name: "Yasmine Khelifi",
-    email: "y.khelifi@cpa.dz",
-    role: "Bank User",
-    status: "Active",
-  },
-  {
-    id: "usr-004",
-    name: "Mehdi Boudiaf",
-    email: "m.boudiaf@badr.dz",
-    role: "Bank User",
-    status: "Banned",
-  },
-]
-
 function normalizeProfile(row) {
   if (!row || typeof row !== "object") return null
   const rawRole = String(row.role || "Bank User")
@@ -112,7 +80,7 @@ function normalizeProfile(row) {
   const status = rawStatus === "banned" ? "Banned" : "Active"
 
   return {
-    id: String(row.id ?? `usr-${Math.random().toString(36).slice(2, 8)}`),
+    id: String(row.user_id ?? row.id ?? ""),
     name: row.full_name || row.name || row.email?.split("@")[0] || "Unnamed User",
     email: row.email || "—",
     role: normalizedRole,
@@ -143,24 +111,14 @@ export function AdminUsersView() {
 
     async function loadProfiles() {
       try {
-        const supabase = createClient()
-        const { data, error } = await supabase.from("profiles").select("*")
-
+        const res = await fetch("/api/users", { cache: "no-store" })
+        const data = res.ok ? await res.json() : []
         if (!isMounted) return
-
-        if (error || !Array.isArray(data) || data.length === 0) {
-          setUsers(FALLBACK_USERS)
-        } else {
-          setUsers(data.map(normalizeProfile).filter(Boolean))
-        }
+        setUsers(Array.isArray(data) ? data.map(normalizeProfile).filter(Boolean) : [])
       } catch {
-        if (isMounted) {
-          setUsers(FALLBACK_USERS)
-        }
+        if (isMounted) setUsers([])
       } finally {
-        if (isMounted) {
-          setIsLoading(false)
-        }
+        if (isMounted) setIsLoading(false)
       }
     }
 
@@ -225,114 +183,15 @@ export function AdminUsersView() {
     setUserRole("Bank User")
   }
 
-  const handleAddUser = async (e) => {
+  const demoReadOnly = (action) => toast.info(`${action} is not available in the local demo`, { description: "Users and banks come from the synthetic dataset seed (deliverables/database/seed.mjs); editing them is disabled in the local demo." })
+  const handleAddUser = (e) => {
     e.preventDefault()
-    const trimmedName = name.trim()
-    const trimmedEmail = email.trim()
-    if (!trimmedName || !trimmedEmail) return
-
-    setIsSubmitting(true)
-
-    try {
-      const supabase = createClient()
-      const newProfilePayload = {
-        full_name: trimmedName,
-        email: trimmedEmail,
-        role: userRole,
-        status: "Active",
-        ...(roleConfig.bankId ? { bank_id: roleConfig.bankId } : {}),
-      }
-
-      const { data, error } = await supabase
-        .from("profiles")
-        .insert([newProfilePayload])
-        .select()
-
-      const createdRow =
-        !error && Array.isArray(data) && data[0]
-          ? normalizeProfile(data[0])
-          : {
-              id: `usr-${Date.now()}`,
-              name: trimmedName,
-              email: trimmedEmail,
-              role: userRole,
-              status: "Active",
-            }
-
-      setUsers((prev) => [createdRow, ...prev])
-      resetForm()
-      setDialogOpen(false)
-
-      toast.success("User added successfully", {
-        description: `${createdRow.name} (${createdRow.role}) has been created.`,
-      })
-    } catch {
-      const localUser = {
-        id: `usr-${Date.now()}`,
-        name: trimmedName,
-        email: trimmedEmail,
-        role: userRole,
-        status: "Active",
-      }
-      setUsers((prev) => [localUser, ...prev])
-      resetForm()
-      setDialogOpen(false)
-      toast.success("User added", {
-        description: `${localUser.name} (${localUser.role}) added to directory.`,
-      })
-    } finally {
-      setIsSubmitting(false)
-    }
+    demoReadOnly("Adding a user")
+    setDialogOpen(false)
   }
-
-  const handleBanUser = async (user) => {
-    setUsers((prev) =>
-      prev.map((u) => (u.id === user.id ? { ...u, status: "Banned" } : u))
-    )
-    try {
-      const supabase = createClient()
-      await supabase
-        .from("profiles")
-        .update({ status: "Banned" })
-        .eq("id", user.id)
-    } catch {
-      // Simulated locally if DB update is restricted
-    }
-    toast.warning(`Banned ${user.name}`, {
-      description: `${user.email} access has been suspended.`,
-    })
-  }
-
-  const handleUnbanUser = async (user) => {
-    setUsers((prev) =>
-      prev.map((u) => (u.id === user.id ? { ...u, status: "Active" } : u))
-    )
-    try {
-      const supabase = createClient()
-      await supabase
-        .from("profiles")
-        .update({ status: "Active" })
-        .eq("id", user.id)
-    } catch {
-      // Simulated locally if DB update is restricted
-    }
-    toast.success(`Unbanned ${user.name}`, {
-      description: `${user.email} access has been restored.`,
-    })
-  }
-
-  const handleRemoveUser = async (user) => {
-    setUsers((prev) => prev.filter((u) => u.id !== user.id))
-    try {
-      const supabase = createClient()
-      await supabase.from("profiles").delete().eq("id", user.id)
-    } catch {
-      // Simulated locally if DB delete is restricted
-    }
-    toast.info(`Removed ${user.name}`, {
-      description: `${user.email} has been removed from the bank directory.`,
-    })
-  }
+  const handleBanUser = () => demoReadOnly("Suspending a user")
+  const handleUnbanUser = () => demoReadOnly("Reactivating a user")
+  const handleRemoveUser = () => demoReadOnly("Removing a user")
 
   if (!canAccess) {
     return (

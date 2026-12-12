@@ -53,27 +53,19 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
 
-const CATEGORY_META = {
-  Holiday: {
-    icon: Sparkles,
-    badgeClass:
-      "bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-300",
-  },
-  Commercial: {
-    icon: ShoppingBag,
-    badgeClass:
-      "bg-blue-500/10 text-blue-700 border-blue-500/20 dark:text-blue-300",
-  },
-  Sports: {
-    icon: Trophy,
-    badgeClass:
-      "bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-300",
-  },
-  Maintenance: {
-    icon: Wrench,
-    badgeClass:
-      "bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-300",
-  },
+const META_STYLES = {
+  celebration: { icon: Sparkles, badgeClass: "bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-300" },
+  commerce: { icon: ShoppingBag, badgeClass: "bg-blue-500/10 text-blue-700 border-blue-500/20 dark:text-blue-300" },
+  sport: { icon: Trophy, badgeClass: "bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-300" },
+  maintenance: { icon: Wrench, badgeClass: "bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-300" },
+}
+// Dataset categories (calendar) and declared-event types → visual style; anything else gets the neutral style.
+function getCategoryMeta(category) {
+  const c = String(category || "").toLowerCase()
+  if (/maintenance|incident/.test(c)) return META_STYLES.maintenance
+  if (/sport|billetterie/.test(c)) return META_STYLES.sport
+  if (/férié|fête|religi|ramadan|touristique|rentrée/.test(c)) return META_STYLES.celebration
+  return META_STYLES.commerce
 }
 
 const shortDateFmt = new Intl.DateTimeFormat("en-US", {
@@ -229,21 +221,22 @@ export function EventsView({ initialView = "calendar" }) {
     setSearchQuery("")
   }
 
-  const handleEventDecision = (event, nextStatus) => {
-    setEvents((prev) =>
-      prev.map((item) =>
-        item.id === event.id ? { ...item, status: nextStatus } : item
-      )
-    )
-    if (nextStatus === "Approved") {
-      toast.success(`Approved "${event.title}"`, {
-        description: `Approved by ${roleConfig.label}`,
+  // Approve / reject through the server: PostgreSQL decides who may validate (RLS) and the audit trigger records it.
+  const handleEventDecision = async (event, nextStatus) => {
+    const decision = nextStatus === "Approved" ? "approve" : "reject"
+    try {
+      const res = await fetch(`/api/events/${encodeURIComponent(event.id)}/decision`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision }),
       })
-    } else {
-      removeSessionEvent(event.id)
-      toast.info(`Rejected "${event.title}"`, {
-        description: `Rejected by ${roleConfig.label}`,
-      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(body?.error || `Decision failed (${res.status})`)
+      if (decision === "reject") removeSessionEvent(event.id)
+      toast.success(`${nextStatus} "${event.title}"`, { description: `Recorded by ${roleConfig.label} in the audit trail` })
+      setReloadKey((prev) => prev + 1)
+    } catch (err) {
+      toast.error(`Could not ${decision} "${event.title}"`, { description: err?.message })
     }
   }
 
@@ -659,7 +652,7 @@ export function EventsView({ initialView = "calendar" }) {
                     ) : (
                       filteredEvents.map((event) => {
                         const meta =
-                          CATEGORY_META[event.category] || CATEGORY_META.Holiday
+                          getCategoryMeta(event.category)
                         const CategoryIcon = meta.icon
                         const isPending = event.status === "Pending"
 
@@ -781,7 +774,7 @@ export function EventsView({ initialView = "calendar" }) {
             </CardHeader>
             <CardContent className="space-y-3">
               {EVENT_CATEGORIES.map((cat) => {
-                const meta = CATEGORY_META[cat]
+                const meta = getCategoryMeta(cat)
                 const Icon = meta.icon
                 return (
                   <div

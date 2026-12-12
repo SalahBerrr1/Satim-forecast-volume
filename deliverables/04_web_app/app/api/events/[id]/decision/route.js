@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { jsonError, mapDeclared, withSession } from "@/lib/server/api"
 import { withUser } from "@/lib/server/db"
+import { refreshAlerts } from "@/lib/server/forecast-api"
 
 // POST { decision: "approve" | "reject", comment } — validation rights are enforced by PostgreSQL RLS (policy dec_validate):
 // the bank admin validates organisation_uniquement events of their own bank, the central admin validates the others.
@@ -19,5 +20,6 @@ export const POST = withSession(async (session, request, { params }) => {
     return rows[0]
   }, { comment })
   if (!row) return jsonError(404, "No pending event you are allowed to validate with this id")
+  await refreshAlerts() // an approved event now changes the forecast → regenerate the alerts
   return NextResponse.json(mapDeclared(row))
 })

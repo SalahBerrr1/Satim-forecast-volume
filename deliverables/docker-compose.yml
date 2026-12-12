@@ -1,6 +1,7 @@
 # Local stack for the SATIM Transaction Forecast demo — everything runs on this machine.
 #   cp .env.example .env        # then fill in the passwords (never commit .env)
-#   docker compose up -d db     # PostgreSQL 16
+#   docker compose up -d        # PostgreSQL 16 + migrations/seed + live forecasting API
+#   (then, in 04_web_app:  npm run dev)
 # Passwords are read from deliverables/.env; nothing secret is written in this file.
 name: satim-forecast
 
@@ -21,6 +22,48 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # One-shot: applies the migrations (idempotent) and seeds the demo data only when the database is empty.
+  db-setup:
+    image: node:22-alpine
+    container_name: satim-db-setup
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /work/database
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in deliverables/.env}
+      DEMO_PASSWORD_CENTRAL: ${DEMO_PASSWORD_CENTRAL}
+      DEMO_PASSWORD_BANK_ADMIN: ${DEMO_PASSWORD_BANK_ADMIN}
+      DEMO_PASSWORD_BANK_USER: ${DEMO_PASSWORD_BANK_USER}
+    volumes:
+      - ./database:/work/database
+      - /work/database/node_modules            # container-only dependencies
+      - ./03_backend/data/raw:/work/03_backend/data/raw:ro
+    command: sh -c "npm ci --omit=dev --no-audit --no-fund && node migrate.mjs && node seed.mjs --if-empty"
+    restart: "no"
+
+  # Live forecasting API (deliverables/03_backend/live_api): saved models + PostgreSQL events → forecasts, what-if, alerts.
+  backend:
+    build:
+      context: .
+      dockerfile: 03_backend/live_api/Dockerfile
+    container_name: satim-backend
+    depends_on:
+      db-setup:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://satim_app:${APP_DB_PASSWORD}@db:5432/satim
+      SERVICE_TOKEN: ${SERVICE_TOKEN:-}
+    volumes:
+      - ./02_forecasting_model/models_final:/srv/forecasting/models_final:ro
+      - ./02_forecasting_model/src:/srv/forecasting/src:ro
+      - ./03_backend/data/raw:/srv/data/raw:ro
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8010}:8010"  # reachable only from this machine (the web server calls it)
 
 volumes:
   satim_pgdata:

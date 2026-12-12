@@ -33,32 +33,21 @@ Satim-forecast-volume/
 | Layer | Technology | Folder |
 |---|---|---|
 | Frontend and API gateway | Next.js (App Router), Tailwind CSS, shadcn/ui, Recharts | `deliverables/04_web_app/` |
-| Database and auth | Supabase | (hosted) |
-| Forecasting engine | Python, FastAPI, LightGBM / XGBoost | `deliverables/03_backend/` |
+| Database and auth | Local PostgreSQL 16 (Docker): Row Level Security, audit trigger; server-side sessions | `deliverables/database/` |
+| Forecasting engine | Python, FastAPI, LightGBM (live API serving the saved models) | `deliverables/03_backend/live_api/` |
 | Data analysis and model research | Jupyter notebooks, LightGBM, conformal prediction | `deliverables/01_data_quality/`, `deliverables/02_forecasting_model/` |
 | AI extraction and copilot | AI Grid / Gemini | `deliverables/04_web_app/` |
 
 ## How to run locally
 
-**Web app**
+Everything runs on this machine. Full steps, demo logins and checks: **[`deliverables/README.md` §0](deliverables/README.md)**.
 
 ```bash
-cd deliverables/04_web_app
-cp .env.example .env.local      # then fill in the keys (never commit .env.local)
-npm install
-npm run dev
+cd deliverables && cp .env.example .env      # fill in the passwords
+docker compose up -d --build                  # database + setup + forecasting API
+cd 04_web_app && cp .env.example .env.local   # fill in DATABASE_URL, SESSION_SECRET, FORECAST_API_URL, SERVICE_TOKEN
+npm install && npm run dev                    # http://localhost:3000
 ```
-
-**Backend.** See [`deliverables/03_backend/README.md`](deliverables/03_backend/README.md) for the full guide.
-
-```bash
-cd deliverables/03_backend
-python -m venv .venv          # then activate it
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000     # API docs at http://localhost:8000/docs
-```
-
-**Notebooks.** See [`deliverables/README.md`](deliverables/README.md) for the run order.
 
 ## Team members
 

@@ -1,5 +1,5 @@
 // Load the synthetic dataset into the local database and create the demo logins (re-runnable: it resets the tables).
-// Usage: npm run seed      (needs migrations applied; reads deliverables/.env)
+// Usage: npm run seed      (needs migrations applied; reads deliverables/.env)   ·   node seed.mjs --if-empty  (only when empty)
 // Demo users = the 16 users of users.csv (1 central admin; per bank: 1 bank admin + 2 bank users).
 // Passwords are hashed with bcrypt; their values come from DEMO_PASSWORD_CENTRAL / DEMO_PASSWORD_BANK_ADMIN /
 // DEMO_PASSWORD_BANK_USER in deliverables/.env (documented in deliverables/README.md) — never from this file.
@@ -26,6 +26,12 @@ async function insertRows(table, rows, cols) {
     const values = chunk.map((r) => "(" + cols.map((c) => { params.push(r[c]); return `$${params.length}`; }).join(",") + ")");
     await client.query(`INSERT INTO ${table} (${cols.join(",")}) VALUES ${values.join(",")}`, params);
   }
+}
+
+// --if-empty (used by docker compose): keep an existing demo database instead of resetting it on every start
+if (process.argv.includes("--if-empty")) {
+  const { rows } = await client.query("SELECT count(*)::int AS n FROM users");
+  if (rows[0].n > 0) { console.log(`seed skipped: database already has ${rows[0].n} users (run npm run seed to reset)`); await client.end(); process.exit(0); }
 }
 
 try {

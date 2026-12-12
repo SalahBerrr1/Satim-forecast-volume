@@ -73,9 +73,25 @@ try {
   check("the audit trail shows CREATE by the user and APPROVE by the BNK_01 admin with the comment",
         actions[0] === "CREATE:USR_B01_U01" && actions.at(-1) === "APPROVE:USR_B01_ADM" && detail.body.audit.at(-1).comment === "approved in HTTP test", actions.join(" → "));
 
-  const forecast = await api(u1.cookie, "/api/forecast");
-  check("/api/forecast answers an explicit 'forecast unavailable' (no invented numbers) until the backend is connected",
-        forecast.status === 503 || (forecast.status === 200 && Array.isArray(forecast.body?.forecast)), `${forecast.status} ${forecast.body?.error || ""}`);
+  const forecast = await api(u1.cookie, "/api/forecast?channel=MOBILE&bank_id=BNK_02");
+  if (forecast.status === 200) {
+    check("/api/forecast serves the user's OWN bank from the saved models (a bank_id for another bank is ignored)",
+          forecast.body.bank_id === "BNK_01" && forecast.body.forecast.length === 168, `${forecast.body.bank_id} · ${forecast.body.forecast.length} h`);
+  } else {
+    check("/api/forecast answers an explicit 'forecast unavailable' when the backend is down (no invented numbers)", forecast.status === 503, `${forecast.status}`);
+  }
+  const alerts = await api(u1.cookie, "/api/alerts");
+  const foreign = alerts.body.filter((a) => a.bank_id !== "BNK_01");
+  check("BNK_01 user's /api/alerts contains only BNK_01 alerts", alerts.status === 200 && foreign.length === 0, `${alerts.body.length} alerts, ${foreign.length} foreign`);
+  const whatif = await api(u1.cookie, "/api/whatif", { method: "POST", body: JSON.stringify({ channels: ["MOBILE"], start_datetime: "2026-11-03T08:00:00+01:00",
+    end_datetime: "2026-11-04T22:00:00+01:00", event_type: "campagne de souscription", impact: "high", bank_id: "BNK_02" }) });
+  if (whatif.status === 200) {
+    const ch = whatif.body.channels[0];
+    check("/api/whatif runs for the user's own bank and an approved high-impact event raises the forecast",
+          whatif.body.bank_id === "BNK_01" && ch.p50_sum_with_event > ch.p50_sum_current, `${whatif.body.bank_id} ${ch.change_pct}%`);
+  } else {
+    check("/api/whatif answers 503 when the backend is down", whatif.status === 503, `${whatif.status}`);
+  }
 } finally {
   await owner.end();
 }

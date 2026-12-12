@@ -58,9 +58,11 @@ services:
     environment:
       DATABASE_URL: postgres://satim_app:${APP_DB_PASSWORD}@db:5432/satim
       SERVICE_TOKEN: ${SERVICE_TOKEN:-}
+      GLOBAL_EXPLAIN_PATH: /srv/forecasting/outputs/part4_explainability/global_explanations.json
     volumes:
       - ./02_forecasting_model/models_final:/srv/forecasting/models_final:ro
       - ./02_forecasting_model/src:/srv/forecasting/src:ro
+      - ./02_forecasting_model/outputs/part4_explainability:/srv/forecasting/outputs/part4_explainability:ro
       - ./03_backend/data/raw:/srv/data/raw:ro
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8010}:8010"  # reachable only from this machine (the web server calls it)

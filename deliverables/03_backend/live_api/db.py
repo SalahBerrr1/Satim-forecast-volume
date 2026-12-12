@@ -46,12 +46,34 @@ def load_events() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
 
 
 def replace_open_alerts(alerts: list[dict]) -> tuple[int, int]:
-    """Replace the service's open alerts by the new ones (acknowledged alerts are kept as history). Returns (deleted, inserted)."""
+    """Replace the service's open alerts by the new ones (acknowledged alerts are kept as history and deduplicated). Returns (deleted, inserted)."""
     cols = ["bank_id", "channel", "alert_type", "priority", "horizon_h", "peak_hour", "forecast_p50", "forecast_p90", "normal_level",
-            "peak_probability", "message", "reason", "suggested_action"]
+            "peak_probability", "message", "reason", "suggested_action", "incident_scope", "incident_end"]
+    inserted = 0
     with service_tx() as cur:
         cur.execute("DELETE FROM alerts WHERE status = 'open'")
         deleted = cur.rowcount
+        cur.execute("SELECT bank_id, channel, alert_type, peak_hour FROM alerts WHERE status = 'acknowledged'")
+        acked = {(r[0], r[1], r[2], pd.Timestamp(r[3]).isoformat()) for r in cur.fetchall()}
         for a in alerts:
-            cur.execute(f"INSERT INTO alerts ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})", [a[c] for c in cols])
-    return deleted, len(alerts)
+            key = (a["bank_id"], a["channel"], a["alert_type"], pd.Timestamp(a["peak_hour"]).isoformat())
+            if key in acked:
+                continue
+            cur.execute(f"INSERT INTO alerts ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})", [a.get(c) for c in cols])
+            inserted += 1
+    return deleted, inserted
+
+
+def get_alert(alert_id: int) -> dict | None:
+    """Fetch a single alert row under the service context (used for /outage-impact?incident_id=..)."""
+    with service_tx() as cur:
+        cur.execute(
+            "SELECT alert_id, bank_id, channel, alert_type, priority, horizon_h, peak_hour, incident_end, incident_scope, "
+            "forecast_p50, forecast_p90, normal_level, message, reason FROM alerts WHERE alert_id = %s",
+            (alert_id,),
+        )
+        row = cur.fetchone()
+        if row is None:
+            return None
+        cols = [d.name for d in cur.description]
+        return dict(zip(cols, row))

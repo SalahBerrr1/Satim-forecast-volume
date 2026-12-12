@@ -122,7 +122,119 @@ def whatif(body: WhatIf):
 @app.post("/alerts/refresh", dependencies=[Depends(check_token)])
 def refresh_alerts():
     fc, cal, dec, banks = _current()
-    alerts = STATE["engine"].build_alerts(fc, banks, dec, cal)
+    alerts = STATE["engine"].build_alerts(fc, banks, dec, cal) + STATE["engine"].detect_anomalies(cal, dec)
     deleted, inserted = db.replace_open_alerts(alerts)
     kinds = pd.Series([a["alert_type"] for a in alerts]).value_counts().to_dict() if alerts else {}
     return {"origin": fc.origin.isoformat(), "replaced_open_alerts": deleted, "inserted": inserted, "by_type": kinds}
+
+
+@app.get("/explain/global", dependencies=[Depends(check_token)])
+def explain_global():
+    try:
+        return STATE["engine"].get_global_explanations()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/explain", dependencies=[Depends(check_token)])
+def explain(
+    bank_id: str = Query(..., pattern=r"^BNK_\d{2}$"),
+    ts: str = Query(...),
+    channel: str = Query("MOBILE"),
+):
+    if channel not in CHANNELS:
+        raise HTTPException(status_code=400, detail=f"channel must be one of {CHANNELS}")
+    cal, dec, _ = db.load_events()
+    try:
+        return STATE["engine"].explain(cal, dec, bank_id, ts, channel)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/capacity-countdown", dependencies=[Depends(check_token)])
+def capacity_countdown(bank_id: str | None = Query(default=None, pattern=r"^BNK_\d{2}$")):
+    fc, _, _, banks = _current()
+    try:
+        return STATE["engine"].capacity_countdown(fc, banks, bank_id=bank_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/events/{event_id}/replay", dependencies=[Depends(check_token)])
+def event_replay(event_id: str):
+    cal, dec, _ = db.load_events()
+    try:
+        return STATE["engine"].event_replay(cal, dec, event_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/trust", dependencies=[Depends(check_token)])
+def trust(bank_id: str | None = Query(default=None, pattern=r"^BNK_\d{2}$")):
+    cal, dec, banks = db.load_events()
+    try:
+        return STATE["engine"].trust_score(cal, dec, banks, bank_id=bank_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/stress", dependencies=[Depends(check_token)])
+def stress(bank_id: str | None = Query(default=None, pattern=r"^BNK_\d{2}$")):
+    fc, cal, dec, banks = _current()
+    try:
+        return STATE["engine"].stress_map(fc, banks, dec, cal, bank_id=bank_id)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/maintenance-advice", dependencies=[Depends(check_token)])
+def maintenance_advice(
+    bank_id: str = Query(..., pattern=r"^BNK_\d{2}$"),
+    channel: str | None = Query(default=None),
+    start: str | None = Query(default=None),
+    end: str | None = Query(default=None),
+    duration_h: int | None = Query(default=None, ge=1, le=72),
+):
+    fc, cal, dec, banks = _current()
+    try:
+        return STATE["engine"].maintenance_advice(
+            fc, banks, dec, cal, bank_id=bank_id, channel=channel, start=start, end=end, duration_h=duration_h
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/outage-impact", dependencies=[Depends(check_token)])
+def outage_impact(
+    incident_id: int | None = Query(default=None, ge=1),
+    bank_id: str | None = Query(default=None, pattern=r"^BNK_\d{2}$"),
+    start: str | None = Query(default=None),
+    end: str | None = Query(default=None),
+    channel: str | None = Query(default=None),
+):
+    cal, dec, banks = db.load_events()
+    if incident_id is not None:
+        alert = db.get_alert(incident_id)
+        if alert is None:
+            raise HTTPException(status_code=404, detail=f"incident not found: {incident_id}")
+        bank_id = str(alert["bank_id"])
+        channel = str(alert["channel"]) if alert.get("channel") else None
+        start_ts = pd.Timestamp(alert["peak_hour"])
+        end_ts = pd.Timestamp(alert["incident_end"]) if alert.get("incident_end") else (start_ts + pd.Timedelta(hours=1))
+        start = start_ts.isoformat()
+        end = end_ts.isoformat()
+    elif not (bank_id and start and end):
+        raise HTTPException(status_code=400, detail="provide incident_id, or bank_id with start and end")
+
+    try:
+        return STATE["engine"].outage_impact(cal, dec, banks, bank_id=bank_id, start=start, end=end, channel=channel)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

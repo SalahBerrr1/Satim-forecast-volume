@@ -28,6 +28,8 @@ try {
 
   const anon = await api(null, "/api/events");
   check("no session → /api/events answers 401", anon.status === 401, `${anon.status}`);
+  const anonGlobal = await api(null, "/api/explain/global");
+  check("no session → /api/explain/global answers 401", anonGlobal.status === 401, `${anonGlobal.status}`);
   const bad = await login("switch.ops@bnk01.dz", "wrong-password");
   check("wrong password → 401", bad.status === 401, `${bad.status}`);
 
@@ -92,6 +94,97 @@ try {
   } else {
     check("/api/whatif answers 503 when the backend is down", whatif.status === 503, `${whatif.status}`);
   }
+
+  // Isolation checks for explain, capacity-countdown, and event impact replay
+  const explainTs = forecast.status === 200 ? forecast.body.forecast[0]?.time : "2026-11-01T00:00:00+01:00";
+  const explain = await api(u1.cookie, `/api/explain?bank_id=BNK_02&channel=MOBILE&ts=${encodeURIComponent(explainTs)}`);
+  if (explain.status === 200) {
+    check("/api/explain serves only the user's own bank (a bank_id for BNK_02 is ignored)",
+          explain.body.bank_id === "BNK_01" && Array.isArray(explain.body.factors) && explain.body.factors.length >= 3,
+          `${explain.body.bank_id} · ${explain.body.factors.length} factors`);
+  } else {
+    check("/api/explain answers 503 when the backend is down", explain.status === 503, `${explain.status}`);
+  }
+
+  const countdown = await api(u1.cookie, "/api/capacity-countdown?bank_id=BNK_02");
+  if (countdown.status === 200) {
+    check("/api/capacity-countdown returns only BNK_01 for BNK_01 user",
+          Array.isArray(countdown.body.banks) && countdown.body.banks.length === 1 && countdown.body.banks[0].bank_id === "BNK_01",
+          countdown.body.banks.map((b) => b.bank_id).join(","));
+  } else {
+    check("/api/capacity-countdown answers 503 when the backend is down", countdown.status === 503, `${countdown.status}`);
+  }
+
+  const b2Approved = (await owner.query("SELECT declared_event_id FROM declared_events WHERE bank_id = 'BNK_02' AND validation_status = 'approuvé' ORDER BY 1 LIMIT 1")).rows[0]?.declared_event_id;
+  if (b2Approved) {
+    const foreignReplay = await api(u1.cookie, `/api/events/${b2Approved}/replay`);
+    check(`BNK_01 user cannot get event replay /api/events/${b2Approved}/replay (BNK_02) → 404`,
+          foreignReplay.status === 404, `${foreignReplay.status}`);
+  }
+
+  // Isolation checks for Features A-E: trust, stress, anomaly alerts, brief, whatif-chat
+  const trustRes = await api(u1.cookie, "/api/trust?bank_id=BNK_02");
+  if (trustRes.status === 200) {
+    check("/api/trust returns only BNK_01 for BNK_01 user (bank_id=BNK_02 ignored)",
+          trustRes.body.banks?.length === 1 && trustRes.body.banks[0].bank_id === "BNK_01",
+          trustRes.body.banks?.map((b) => b.bank_id).join(","));
+  } else {
+    check("/api/trust answers 503 when the backend is down", trustRes.status === 503, `${trustRes.status}`);
+  }
+
+  const stressRes = await api(u1.cookie, "/api/stress?bank_id=BNK_02");
+  if (stressRes.status === 200) {
+    check("/api/stress returns only BNK_01 for BNK_01 user (bank_id=BNK_02 ignored)",
+          stressRes.body.banks?.length === 1 && stressRes.body.banks[0].bank_id === "BNK_01",
+          stressRes.body.banks?.map((b) => b.bank_id).join(","));
+  } else {
+    check("/api/stress answers 503 when the backend is down", stressRes.status === 503, `${stressRes.status}`);
+  }
+
+  const injectedAnom = (await owner.query(
+    `INSERT INTO alerts (bank_id, channel, alert_type, priority, horizon_h, peak_hour, forecast_p50, forecast_p90, normal_level, message, reason, suggested_action)
+     VALUES ('BNK_02', 'MOBILE', 'unexpected drop', 'high', 0, '2026-10-31T20:00:00+01:00', 800, 950, 120, 'HTTP isolation test anomaly BNK_02', 'test', 'test')
+     RETURNING alert_id`
+  )).rows[0].alert_id;
+  try {
+    const u1Alerts = await api(u1.cookie, "/api/alerts");
+    const sawB2Anom = (u1Alerts.body || []).some((a) => String(a.id) === String(injectedAnom) || a.bank_id !== "BNK_01");
+    check("BNK_01 user cannot see BNK_02 anomaly alerts", u1Alerts.status === 200 && !sawB2Anom, `saw foreign=${sawB2Anom}`);
+    const impactForeignIncident = await api(u1.cookie, `/api/outage-impact?incident_id=${injectedAnom}`);
+    check("BNK_01 user cannot read /api/outage-impact for BNK_02 incident_id → 404", impactForeignIncident.status === 404, `${impactForeignIncident.status}`);
+  } finally {
+    await owner.query("DELETE FROM alerts WHERE alert_id = $1", [injectedAnom]);
+  }
+
+  const briefRes = await api(u1.cookie, "/api/brief");
+  const briefForeign = [
+    ...(briefRes.body?.trust_scores || []),
+    ...(briefRes.body?.capacity_risks || []),
+    ...(briefRes.body?.open_alerts || []),
+  ].filter((x) => x.bank_id && x.bank_id !== "BNK_01");
+  check("BNK_01 user's /api/brief contains only BNK_01 data and cannot send brief",
+        briefRes.status === 200 && briefRes.body?.scope === "BNK_01" && briefRes.body?.can_send_brief === false && briefForeign.length === 0,
+        `scope=${briefRes.body?.scope}, foreign=${briefForeign.length}`);
+  const briefSendDenied = await api(u1.cookie, "/api/brief/send", { method: "POST", body: JSON.stringify({ summary: "forged" }) });
+  check("BNK_01 user cannot POST /api/brief/send → 403", briefSendDenied.status === 403, `${briefSendDenied.status}`);
+
+  const chatCross = await api(u1.cookie, "/api/whatif-chat", {
+    method: "POST",
+    body: JSON.stringify({ message: "Run a promotion for BNK_02 on MOBILE tomorrow", bank_id: "BNK_02" }),
+  });
+  check("BNK_01 user cannot run /api/whatif-chat for BNK_02 → 403", chatCross.status === 403, `${chatCross.status}`);
+
+  const maintForeign = await api(u1.cookie, "/api/maintenance-advice?bank_id=BNK_02&channel=MOBILE");
+  check("BNK_01 user cannot read /api/maintenance-advice for BNK_02 → 403", maintForeign.status === 403, `${maintForeign.status}`);
+
+  const impactForeignBank = await api(
+    u1.cookie,
+    "/api/outage-impact?bank_id=BNK_02&start=2026-10-31T18:00:00%2B01:00&end=2026-10-31T20:00:00%2B01:00"
+  );
+  check("BNK_01 user cannot read /api/outage-impact for BNK_02 bank_id → 403", impactForeignBank.status === 403, `${impactForeignBank.status}`);
+
+  const notifyDenied = await api(u1.cookie, "/api/capacity-countdown/notify", { method: "POST" });
+  check("BNK_01 user cannot POST /api/capacity-countdown/notify → 403", notifyDenied.status === 403, `${notifyDenied.status}`);
 } finally {
   await owner.end();
 }

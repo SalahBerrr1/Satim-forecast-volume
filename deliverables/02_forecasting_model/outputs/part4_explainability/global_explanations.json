@@ -1,0 +1,232 @@
+{
+  "generated_from": "deliverables/02_forecasting_model/part4_explainability.ipynb",
+  "evaluation_window": "2026-09-01 to 2026-10-31 (6,000 stratified test hours + all peak/event hours)",
+  "honest_note": "Explanations show what the saved LightGBM models rely on (statistical associations inside the model), not proven real-world causes.",
+  "horizons": {
+    "+1h": [
+      {
+        "factor": "Recent volume trend",
+        "share_pct": 94.36,
+        "mean_abs_log1p": 2.141188
+      },
+      {
+        "factor": "Hour of day",
+        "share_pct": 2.65,
+        "mean_abs_log1p": 0.06012
+      },
+      {
+        "factor": "Calendar & seasonality",
+        "share_pct": 0.93,
+        "mean_abs_log1p": 0.021036
+      },
+      {
+        "factor": "Day of week",
+        "share_pct": 0.7,
+        "mean_abs_log1p": 0.015806
+      },
+      {
+        "factor": "Holiday or calendar event",
+        "share_pct": 0.69,
+        "mean_abs_log1p": 0.015648
+      },
+      {
+        "factor": "Channel mix",
+        "share_pct": 0.47,
+        "mean_abs_log1p": 0.010695
+      },
+      {
+        "factor": "Approved bank event",
+        "share_pct": 0.12,
+        "mean_abs_log1p": 0.002813
+      },
+      {
+        "factor": "Payday / salary period",
+        "share_pct": 0.08,
+        "mean_abs_log1p": 0.001768
+      }
+    ],
+    "+24h": [
+      {
+        "factor": "Recent volume trend",
+        "share_pct": 94.13,
+        "mean_abs_log1p": 2.154749
+      },
+      {
+        "factor": "Calendar & seasonality",
+        "share_pct": 1.51,
+        "mean_abs_log1p": 0.034464
+      },
+      {
+        "factor": "Hour of day",
+        "share_pct": 1.2,
+        "mean_abs_log1p": 0.027428
+      },
+      {
+        "factor": "Holiday or calendar event",
+        "share_pct": 1.14,
+        "mean_abs_log1p": 0.025987
+      },
+      {
+        "factor": "Day of week",
+        "share_pct": 0.87,
+        "mean_abs_log1p": 0.019814
+      },
+      {
+        "factor": "Channel mix",
+        "share_pct": 0.62,
+        "mean_abs_log1p": 0.014106
+      },
+      {
+        "factor": "Approved bank event",
+        "share_pct": 0.33,
+        "mean_abs_log1p": 0.007491
+      },
+      {
+        "factor": "Payday / salary period",
+        "share_pct": 0.22,
+        "mean_abs_log1p": 0.00511
+      }
+    ],
+    "+168h": [
+      {
+        "factor": "Recent volume trend",
+        "share_pct": 91.56,
+        "mean_abs_log1p": 2.128282
+      },
+      {
+        "factor": "Hour of day",
+        "share_pct": 2.4,
+        "mean_abs_log1p": 0.055735
+      },
+      {
+        "factor": "Calendar & seasonality",
+        "share_pct": 2.09,
+        "mean_abs_log1p": 0.048623
+      },
+      {
+        "factor": "Holiday or calendar event",
+        "share_pct": 1.8,
+        "mean_abs_log1p": 0.041948
+      },
+      {
+        "factor": "Channel mix",
+        "share_pct": 1.27,
+        "mean_abs_log1p": 0.029581
+      },
+      {
+        "factor": "Approved bank event",
+        "share_pct": 0.33,
+        "mean_abs_log1p": 0.007768
+      },
+      {
+        "factor": "Day of week",
+        "share_pct": 0.28,
+        "mean_abs_log1p": 0.006534
+      },
+      {
+        "factor": "Payday / salary period",
+        "share_pct": 0.26,
+        "mean_abs_log1p": 0.006033
+      }
+    ]
+  },
+  "peak_alert_drivers": [
+    {
+      "factor": "Forecast vs normal level",
+      "share_pct": 68.44,
+      "mean_abs_logodds": 4.285134
+    },
+    {
+      "factor": "Recent volume trend",
+      "share_pct": 14.24,
+      "mean_abs_logodds": 0.891349
+    },
+    {
+      "factor": "Hour of day",
+      "share_pct": 3.77,
+      "mean_abs_logodds": 0.236299
+    },
+    {
+      "factor": "Approved bank event",
+      "share_pct": 3.64,
+      "mean_abs_logodds": 0.227977
+    },
+    {
+      "factor": "Holiday or calendar event",
+      "share_pct": 3.37,
+      "mean_abs_logodds": 0.210807
+    },
+    {
+      "factor": "Channel mix",
+      "share_pct": 3.19,
+      "mean_abs_logodds": 0.200003
+    },
+    {
+      "factor": "Calendar & seasonality",
+      "share_pct": 2.29,
+      "mean_abs_logodds": 0.143415
+    },
+    {
+      "factor": "Day of week",
+      "share_pct": 0.85,
+      "mean_abs_logodds": 0.052912
+    },
+    {
+      "factor": "Payday / salary period",
+      "share_pct": 0.21,
+      "mean_abs_logodds": 0.013392
+    }
+  ],
+  "business_effects": [
+    {
+      "id": "payday",
+      "title": "Payday & salary periods",
+      "sentence": "During salary and pension disbursement windows, the +24 h model adjusts volume by +0.5% overall and +0.6% on ATM/GAB (median over test hours).",
+      "metric_pct": 0.5
+    },
+    {
+      "id": "declared_events",
+      "title": "Approved bank promotions & campaigns",
+      "sentence": "For approved positive bank events, the +24 h model raises volume by +18.3% (median across test event hours) and +18.8% for high-impact declarations.",
+      "metric_pct": 18.3
+    },
+    {
+      "id": "ramadan_and_holidays",
+      "title": "Ramadan & national holidays",
+      "sentence": "During Ramadan 2026, the model shifts traffic by +23.4% at night (21:00–01:00) vs -9.9% mid-day; on 2026 national holidays it shifts GUICHET by -31.1% vs -5.9% on Mobile/E-commerce.",
+      "metric_pct": 23.4
+    }
+  ],
+  "trust_checks": [
+    {
+      "check": "Additivity",
+      "status": "PASS",
+      "metric": "max |error| = 9.41e-14",
+      "detail": "Base + sum(TreeSHAP contributions) equals model log1p prediction across all sampled rows and horizons (< 1e-6)."
+    },
+    {
+      "check": "Same model as production",
+      "status": "PASS",
+      "metric": "max diff = 0.0000%",
+      "detail": "Notebook predictions match the live API seed-bagged P50 logic on 20 random test hours (< 0.5% tolerance)."
+    },
+    {
+      "check": "Stability across seeds",
+      "status": "PASS",
+      "metric": "min Spearman rho = 0.9286",
+      "detail": "Pairwise Spearman rank correlation of factor importance across seeds [42, 7, 123] at +1h and +168h (>= 0.90; +24h uses 1 seed)."
+    },
+    {
+      "check": "Sanity / perturbation",
+      "status": "PASS",
+      "metric": "event contrib +0.184 -> -0.005 (ref -0.003); log drop -0.211",
+      "detail": "Zeroing declared-event features collapses Approved bank event contribution to the non-event TreeSHAP baseline and drops the prediction proportionally."
+    },
+    {
+      "check": "Fidelity (feature ablation)",
+      "status": "PASS",
+      "metric": "top +81.3 pp vs control +4.7 pp WAPE",
+      "detail": "Masking the top factor (Recent volume trend) degrades WAPE far more than masking a control factor (Calendar & seasonality)."
+    }
+  ]
+}

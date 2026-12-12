@@ -1,0 +1,25 @@
+horizon,factor,mean_abs_log1p,share_pct
++1h,Channel mix,0.010695,0.47
++1h,Hour of day,0.06012,2.65
++1h,Day of week,0.015806,0.7
++1h,Calendar & seasonality,0.021036,0.93
++1h,Holiday or calendar event,0.015648,0.69
++1h,Recent volume trend,2.141188,94.36
++1h,Payday / salary period,0.001768,0.08
++1h,Approved bank event,0.002813,0.12
++24h,Channel mix,0.014106,0.62
++24h,Hour of day,0.027428,1.2
++24h,Day of week,0.019814,0.87
++24h,Calendar & seasonality,0.034464,1.51
++24h,Holiday or calendar event,0.025987,1.14
++24h,Recent volume trend,2.154749,94.13
++24h,Payday / salary period,0.00511,0.22
++24h,Approved bank event,0.007491,0.33
++168h,Channel mix,0.029581,1.27
++168h,Hour of day,0.055735,2.4
++168h,Day of week,0.006534,0.28
++168h,Calendar & seasonality,0.048623,2.09
++168h,Holiday or calendar event,0.041948,1.8
++168h,Recent volume trend,2.128282,91.56
++168h,Payday / salary period,0.006033,0.26
++168h,Approved bank event,0.007768,0.33

@@ -7,6 +7,7 @@ This folder holds the hourly forecast of transaction volume for each bank × cha
 - **Part 1** develops the model and the product outputs.
 - **Part 2** is the final pipeline: it compares models, tries ensembles and tuning, scores the test set once, and saves the production models.
 - **Part 3** improves peak detection (alert rules, a dedicated peak classifier, two alert levels) under the same rules.
+- **Part 4** explains the saved production models and peak alerts using LightGBM `pred_contrib=True` (TreeSHAP), validates explanation trustworthiness, and exports global summaries for the web app.
 
 ---
 
@@ -34,14 +35,18 @@ This folder holds the hourly forecast of transaction volume for each bank × cha
 ├── part1_model_development.ipynb      ← Part 1: features, training, calibration, test, peaks, explainability, 7-day forecast, alerts, what-if
 ├── part2_final_pipeline.ipynb         ← Part 2: split → candidate models → ensemble → tuning → test once → save
 ├── part3_peak_detection.ipynb         ← Part 3: alert thresholds, peak classifier, event weights, two alert levels
+├── part4_explainability.ipynb         ← Part 4: global & local TreeSHAP explainability, peak-alert drivers, 5 trust checks
 ├── src/
-│   └── forecast_lib.py                ← features, as-of events, quantile models, CQR, metrics, peak rule (reusable by the backend)
+│   ├── forecast_lib.py                ← features, as-of events, quantile models, CQR, metrics, peak rule (reusable by the backend)
+│   └── explain_lib.py                 ← shared FEATURE_FACTOR_MAP and TreeSHAP grouping helpers (reused by live_api)
 ├── figures/part1_model_development/   ← 6 figures
 ├── figures/part2_final_pipeline/      ← 5 figures
 ├── figures/part3_peak_detection/      ← precision/recall trade-off
+├── figures/part4_explainability/      ← 5 explainability figures (global factors, beeswarm, business effects, waterfalls, alerts)
 ├── outputs/part1_model_development/   ← test metrics, peaks, event effects, 7-day forecast and alerts for the dashboard
 ├── outputs/part2_final_pipeline/      ← candidates, decisions, leakage test, test results, train/validation/test gaps, segments
 ├── outputs/part3_peak_detection/      ← operating points, classifier, event weights, two-level alerts, test results, decisions
+├── outputs/part4_explainability/      ← global factor shares, gain table, business effects, trust checks, global_explanations.json
 ├── models/                            ← Part 1 models (9 LightGBM files + model_meta.json)
 └── models_final/                      ← production models (Part 2 forecasts + Part 3 peak classifier), refit to 31 Oct 2026, + manifest.json
 ```
@@ -194,6 +199,43 @@ WAPE is unchanged by construction (8.49% / 9.92% / 10.07% for single-seed models
 | +24 h | 64.5% / 43.8% / 52.2% / 1.78% | 64.3% / 33.5% / 44.1% / 0.83% |
 | +168 h | 63.5% / 37.1% / 46.8% / 1.58% | 57.1% / 28.5% / 37.8% / 0.97% |
 - The peak trade-off figure is `figures/part3_peak_detection/f01_precision_recall_tradeoff.png`.
+
+## 5c. Part 4 — Explainability
+
+**Method**
+
+- Exact **TreeSHAP** via LightGBM's built-in `pred_contrib=True` on the exact saved production models (`models_final/`) in `log1p(volume)` space, averaged across each horizon's seed bag (`+1h`: `[42, 7, 123]`, `+24h`: `[42]`, `+168h`: `[42, 7, 123]`).
+- Features are grouped into 8 plain-language factors via the single shared `FEATURE_FACTOR_MAP` in `src/explain_lib.py` (reused identically by `03_backend/live_api/engine.py`). For peak alerts, the 3 derived features (`f_p50_over_normal`, `f_p90_over_normal`, `f_excess_share`) form a 9th factor: **Forecast vs normal level**.
+- Global analysis covers the **Sep–Oct 2026 test window** using 6,000 stratified random rows (seed 42, by channel) plus all labelled peak windows and declared bank-event hours (`cache/xai_h*.npz`).
+
+**Key findings & figures**
+
+- **Global driver shares:** Across all horizons, **Recent volume trend** (4-week normal level, hourly lags, rolling means) accounts for the largest share (**94.4% at +1 h**, **94.1% at +24 h**, **91.6% at +168 h**), declining slightly at longer lead times as **Hour of day** (2.4% at +168 h), **Calendar & seasonality** (2.1%), and **Holiday or calendar event** (1.8%) gain weight.
+- **Peak-alert classifier (+24 h):** **Forecast vs normal level** drives **68.4%** of alert explanations, followed by **Recent volume trend** (**14.2%**), **Hour of day** (**3.8%**), and **Approved bank event** (**3.6%**).
+- **Measured business effects (+24 h model):**
+  - *Payday & salary periods:* **+0.5%** overall (**+0.6%** on ATM/GAB) median adjustment over test hours (salary seasonality is largely shared with the 4-week `normal` baseline).
+  - *Approved bank events (positive uplift):* **+18.3%** median across test event hours (**+18.8%** for high-impact events).
+  - *Ramadan 2026 & national holidays:* **+23.4%** at night (21:00–01:00) vs **−9.9%** mid-day during Ramadan 2026; **−31.1%** on GUICHET vs **−5.9%** on Mobile/E-commerce on 2026 national holidays.
+
+![Global factor importance by horizon](figures/part4_explainability/f01_global_factor_importance_by_horizon.png)
+![Top-15 features beeswarm at +24h](figures/part4_explainability/f02_top15_beeswarm_h24.png)
+![Business effect dependence](figures/part4_explainability/f03_business_effects.png)
+![Peak-alert explainability](figures/part4_explainability/f05_peak_alert_explainability.png)
+
+**Trust checks (`outputs/part4_explainability/trust_checks.csv`)**
+
+| Check | Status | Measured result |
+|---|---|---|
+| Additivity | **PASS** | `max |error| = 9.41e-14` (`< 1e-6` across all horizons) |
+| Same model as production | **PASS** | `max diff = 0.0000%` on 20 random test hours (`< 0.5%`) |
+| Stability across seeds | **PASS** | `min Spearman rho = 0.9286` across seeds `[42, 7, 123]` at `+1h` & `+168h` (`>= 0.90`) |
+| Sanity / perturbation | **PASS** | Zeroing `dec_*` drops `"Approved bank event"` `+0.184 → −0.005` (ref `−0.003`); log drop `−0.211` |
+| Fidelity (feature ablation) | **PASS** | Masking top factor adds `+81.3 pp` WAPE vs `+4.7 pp` for control factor |
+
+**Limitations**
+
+- **Model association ≠ real-world causation.** TreeSHAP describes what the saved LightGBM trees use to form predictions, not proven causal effects.
+- **Shared credit among correlated features.** Because `normal` and `lag_w1..w4` already reflect recurring monthly patterns, calendar flags like salary periods show smaller marginal attributions than their standalone raw uplift.
 
 ## 6. Overfitting checks
 

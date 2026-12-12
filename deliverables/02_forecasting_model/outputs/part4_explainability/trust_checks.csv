@@ -1,0 +1,6 @@
+check,status,metric,detail
+Additivity,PASS,max |error| = 9.41e-14,Base + sum(TreeSHAP contributions) equals model log1p prediction across all sampled rows and horizons (< 1e-6).
+Same model as production,PASS,max diff = 0.0000%,Notebook predictions match the live API seed-bagged P50 logic on 20 random test hours (< 0.5% tolerance).
+Stability across seeds,PASS,min Spearman rho = 0.9286,"Pairwise Spearman rank correlation of factor importance across seeds [42, 7, 123] at +1h and +168h (>= 0.90; +24h uses 1 seed)."
+Sanity / perturbation,PASS,event contrib +0.184 -> -0.005 (ref -0.003); log drop -0.211,Zeroing declared-event features collapses Approved bank event contribution to the non-event TreeSHAP baseline and drops the prediction proportionally.
+Fidelity (feature ablation),PASS,top +81.3 pp vs control +4.7 pp WAPE,Masking the top factor (Recent volume trend) degrades WAPE far more than masking a control factor (Calendar & seasonality).

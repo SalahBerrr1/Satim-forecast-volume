@@ -1,0 +1,4 @@
+id,title,sentence,metric_pct
+payday,Payday & salary periods,"During salary and pension disbursement windows, the +24 h model adjusts volume by +0.5% overall and +0.6% on ATM/GAB (median over test hours).",0.5
+declared_events,Approved bank promotions & campaigns,"For approved positive bank events, the +24 h model raises volume by +18.3% (median across test event hours) and +18.8% for high-impact declarations.",18.3
+ramadan_and_holidays,Ramadan & national holidays,"During Ramadan 2026, the model shifts traffic by +23.4% at night (21:00–01:00) vs -9.9% mid-day; on 2026 national holidays it shifts GUICHET by -31.1% vs -5.9% on Mobile/E-commerce.",23.4

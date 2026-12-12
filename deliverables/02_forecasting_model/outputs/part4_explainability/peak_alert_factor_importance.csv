@@ -1,0 +1,10 @@
+factor,mean_abs_logodds,share_pct
+Forecast vs normal level,4.285134,68.44
+Recent volume trend,0.891349,14.24
+Hour of day,0.236299,3.77
+Approved bank event,0.227977,3.64
+Holiday or calendar event,0.210807,3.37
+Channel mix,0.200003,3.19
+Calendar & seasonality,0.143415,2.29
+Day of week,0.052912,0.85
+Payday / salary period,0.013392,0.21

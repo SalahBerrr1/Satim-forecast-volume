@@ -1,0 +1,154 @@
+horizon,feature,factor,gain,gain_share_pct
++1h,bank_id,Channel mix,10942.0,0.06
++1h,channel,Channel mix,10969.1,0.06
++1h,hour,Hour of day,113223.3,0.61
++1h,dow,Day of week,73222.9,0.4
++1h,how,Day of week,77177.5,0.42
++1h,dom,Calendar & seasonality,38720.7,0.21
++1h,month,Calendar & seasonality,25093.9,0.14
++1h,doy,Calendar & seasonality,104079.0,0.56
++1h,weekend,Day of week,14445.5,0.08
++1h,days_since_launch,Channel mix,25464.1,0.14
++1h,ramadan_day,Holiday or calendar event,18121.0,0.1
++1h,ramadan,Holiday or calendar event,832.2,0.0
++1h,ramadan_hour,Hour of day,22302.1,0.12
++1h,lag_h,Recent volume trend,527286.0,2.86
++1h,lag_h1,Recent volume trend,354651.0,1.92
++1h,lag_day,Recent volume trend,386539.8,2.1
++1h,lag_w1,Recent volume trend,256598.7,1.39
++1h,lag_w2,Recent volume trend,332551.7,1.8
++1h,lag_w3,Recent volume trend,80199.6,0.44
++1h,lag_w4,Recent volume trend,41239.2,0.22
++1h,normal,Recent volume trend,12373545.8,67.15
++1h,normal_med,Recent volume trend,3078243.4,16.71
++1h,roll24,Recent volume trend,94449.9,0.51
++1h,roll168,Recent volume trend,54070.9,0.29
++1h,trend_w,Recent volume trend,67628.6,0.37
++1h,surge_now,Recent volume trend,163711.1,0.89
++1h,cal_activite_touristique,Holiday or calendar event,879.0,0.0
++1h,pre_activite_touristique,Holiday or calendar event,166.3,0.0
++1h,cal_fete_religieuse,Holiday or calendar event,22404.8,0.12
++1h,pre_fete_religieuse,Holiday or calendar event,4629.6,0.03
++1h,cal_jour_ferie_national,Holiday or calendar event,10122.6,0.05
++1h,pre_jour_ferie_national,Holiday or calendar event,713.2,0.0
++1h,cal_rentree_scolaire,Holiday or calendar event,1204.0,0.01
++1h,pre_rentree_scolaire,Holiday or calendar event,141.0,0.0
++1h,cal_salaires_pensions_prestations,Payday / salary period,4035.5,0.02
++1h,pre_salaires_pensions_prestations,Payday / salary period,1080.9,0.01
++1h,cal_soldes_et_campagnes_commerciales,Holiday or calendar event,1124.2,0.01
++1h,pre_soldes_et_campagnes_commerciales,Holiday or calendar event,48.0,0.0
++1h,cal_sport,Holiday or calendar event,585.8,0.0
++1h,pre_sport,Holiday or calendar event,351.7,0.0
++1h,cal_echeance_administrative_ou_financiere,Holiday or calendar event,5594.2,0.03
++1h,pre_echeance_administrative_ou_financiere,Holiday or calendar event,297.9,0.0
++1h,cal_impact,Holiday or calendar event,24517.4,0.13
++1h,dec_billetterie_en_ligne,Approved bank event,127.9,0.0
++1h,dec_campagne_de_factures,Approved bank event,255.8,0.0
++1h,dec_campagne_de_souscription,Approved bank event,245.4,0.0
++1h,dec_maintenance_ou_incident_planifie,Approved bank event,0.0,0.0
++1h,dec_mise_en_service_d_un_service_numerique,Approved bank event,69.1,0.0
++1h,dec_promotion_commercant,Approved bank event,93.5,0.0
++1h,dec_tranche_aadl,Approved bank event,336.8,0.0
++1h,dec_impact,Approved bank event,1903.2,0.01
++24h,bank_id,Channel mix,9649.8,0.07
++24h,channel,Channel mix,15755.2,0.12
++24h,hour,Hour of day,23115.1,0.17
++24h,dow,Day of week,4691.9,0.04
++24h,how,Day of week,38285.5,0.29
++24h,dom,Calendar & seasonality,25780.0,0.19
++24h,month,Calendar & seasonality,5263.7,0.04
++24h,doy,Calendar & seasonality,35861.2,0.27
++24h,weekend,Day of week,3271.1,0.02
++24h,days_since_launch,Channel mix,17084.7,0.13
++24h,ramadan_day,Holiday or calendar event,11948.1,0.09
++24h,ramadan,Holiday or calendar event,388.8,0.0
++24h,ramadan_hour,Hour of day,9346.6,0.07
++24h,lag_h,Recent volume trend,480583.7,3.62
++24h,lag_h1,Recent volume trend,15288.1,0.12
++24h,lag_day,Recent volume trend,77793.5,0.59
++24h,lag_w1,Recent volume trend,337314.6,2.54
++24h,lag_w2,Recent volume trend,290822.1,2.19
++24h,lag_w3,Recent volume trend,48488.4,0.37
++24h,lag_w4,Recent volume trend,25510.1,0.19
++24h,normal,Recent volume trend,8941490.6,67.38
++24h,normal_med,Recent volume trend,2637960.1,19.88
++24h,roll24,Recent volume trend,18164.1,0.14
++24h,roll168,Recent volume trend,13397.7,0.1
++24h,trend_w,Recent volume trend,19378.2,0.15
++24h,surge_now,Recent volume trend,112601.6,0.85
++24h,cal_activite_touristique,Holiday or calendar event,2622.8,0.02
++24h,pre_activite_touristique,Holiday or calendar event,362.3,0.0
++24h,cal_fete_religieuse,Holiday or calendar event,5827.0,0.04
++24h,pre_fete_religieuse,Holiday or calendar event,776.1,0.01
++24h,cal_jour_ferie_national,Holiday or calendar event,1843.8,0.01
++24h,pre_jour_ferie_national,Holiday or calendar event,348.7,0.0
++24h,cal_rentree_scolaire,Holiday or calendar event,4264.9,0.03
++24h,pre_rentree_scolaire,Holiday or calendar event,232.2,0.0
++24h,cal_salaires_pensions_prestations,Payday / salary period,4374.6,0.03
++24h,pre_salaires_pensions_prestations,Payday / salary period,1460.1,0.01
++24h,cal_soldes_et_campagnes_commerciales,Holiday or calendar event,3639.7,0.03
++24h,pre_soldes_et_campagnes_commerciales,Holiday or calendar event,94.1,0.0
++24h,cal_sport,Holiday or calendar event,454.0,0.0
++24h,pre_sport,Holiday or calendar event,665.2,0.01
++24h,cal_echeance_administrative_ou_financiere,Holiday or calendar event,2041.2,0.02
++24h,pre_echeance_administrative_ou_financiere,Holiday or calendar event,300.3,0.0
++24h,cal_impact,Holiday or calendar event,13986.0,0.11
++24h,dec_billetterie_en_ligne,Approved bank event,705.3,0.01
++24h,dec_campagne_de_factures,Approved bank event,778.5,0.01
++24h,dec_campagne_de_souscription,Approved bank event,748.3,0.01
++24h,dec_maintenance_ou_incident_planifie,Approved bank event,0.0,0.0
++24h,dec_mise_en_service_d_un_service_numerique,Approved bank event,227.9,0.0
++24h,dec_promotion_commercant,Approved bank event,275.5,0.0
++24h,dec_tranche_aadl,Approved bank event,1134.0,0.01
++24h,dec_impact,Approved bank event,3620.4,0.03
++168h,bank_id,Channel mix,18103.4,0.06
++168h,channel,Channel mix,25955.3,0.09
++168h,hour,Hour of day,38185.0,0.13
++168h,dow,Day of week,4851.7,0.02
++168h,how,Day of week,23764.9,0.08
++168h,dom,Calendar & seasonality,43877.4,0.15
++168h,month,Calendar & seasonality,12434.9,0.04
++168h,doy,Calendar & seasonality,67905.0,0.24
++168h,weekend,Day of week,3430.4,0.01
++168h,days_since_launch,Channel mix,39952.9,0.14
++168h,ramadan_day,Holiday or calendar event,25548.8,0.09
++168h,ramadan,Holiday or calendar event,1201.3,0.0
++168h,ramadan_hour,Hour of day,18593.3,0.07
++168h,lag_h,Recent volume trend,997568.1,3.51
++168h,lag_h1,Recent volume trend,44853.3,0.16
++168h,lag_day,Recent volume trend,122232.1,0.43
++168h,lag_w1,Recent volume trend,34237.3,0.12
++168h,lag_w2,Recent volume trend,105363.2,0.37
++168h,lag_w3,Recent volume trend,41732.7,0.15
++168h,lag_w4,Recent volume trend,34770.7,0.12
++168h,normal,Recent volume trend,20893759.2,73.55
++168h,normal_med,Recent volume trend,5489661.6,19.32
++168h,roll24,Recent volume trend,20711.0,0.07
++168h,roll168,Recent volume trend,31707.6,0.11
++168h,trend_w,Recent volume trend,32714.8,0.12
++168h,surge_now,Recent volume trend,153283.8,0.54
++168h,cal_activite_touristique,Holiday or calendar event,5169.5,0.02
++168h,pre_activite_touristique,Holiday or calendar event,497.0,0.0
++168h,cal_fete_religieuse,Holiday or calendar event,11785.5,0.04
++168h,pre_fete_religieuse,Holiday or calendar event,2716.1,0.01
++168h,cal_jour_ferie_national,Holiday or calendar event,2194.3,0.01
++168h,pre_jour_ferie_national,Holiday or calendar event,741.1,0.0
++168h,cal_rentree_scolaire,Holiday or calendar event,7235.5,0.03
++168h,pre_rentree_scolaire,Holiday or calendar event,540.9,0.0
++168h,cal_salaires_pensions_prestations,Payday / salary period,5133.0,0.02
++168h,pre_salaires_pensions_prestations,Payday / salary period,2539.0,0.01
++168h,cal_soldes_et_campagnes_commerciales,Holiday or calendar event,6915.0,0.02
++168h,pre_soldes_et_campagnes_commerciales,Holiday or calendar event,165.1,0.0
++168h,cal_sport,Holiday or calendar event,635.4,0.0
++168h,pre_sport,Holiday or calendar event,1403.3,0.0
++168h,cal_echeance_administrative_ou_financiere,Holiday or calendar event,3163.6,0.01
++168h,pre_echeance_administrative_ou_financiere,Holiday or calendar event,348.3,0.0
++168h,cal_impact,Holiday or calendar event,21341.8,0.08
++168h,dec_billetterie_en_ligne,Approved bank event,215.3,0.0
++168h,dec_campagne_de_factures,Approved bank event,875.7,0.0
++168h,dec_campagne_de_souscription,Approved bank event,911.2,0.0
++168h,dec_maintenance_ou_incident_planifie,Approved bank event,0.0,0.0
++168h,dec_mise_en_service_d_un_service_numerique,Approved bank event,630.3,0.0
++168h,dec_promotion_commercant,Approved bank event,507.4,0.0
++168h,dec_tranche_aadl,Approved bank event,1346.7,0.0
++168h,dec_impact,Approved bank event,4908.7,0.02

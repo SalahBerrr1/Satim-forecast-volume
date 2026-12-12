@@ -1,0 +1,41 @@
+{
+  "dataset": {
+    "transactions_rows_raw": 772826,
+    "transactions_rows_dedup": 772440,
+    "series": 50,
+    "hours": 16056,
+    "start": "2025-01-01 00:00:00+01:00",
+    "end": "2026-10-31 23:00:00+01:00"
+  },
+  "status_counts": {
+    "INFO": 12,
+    "PASS": 10,
+    "WARN": 4
+  },
+  "outages": {
+    "episodes": 114,
+    "bank_hours": 388
+  },
+  "event_uplift_median": {
+    "calendar_national_by_impact": {
+      "faible": 1.029,
+      "moyen": 1.085,
+      "élevé": 1.296
+    },
+    "declared_by_status": {
+      "approuvé": 1.447,
+      "rejeté": 1.506
+    }
+  },
+  "capacity_max_pct": {
+    "BNK_01": 92.6,
+    "BNK_02": 50.2,
+    "BNK_03": 94.1,
+    "BNK_04": 89.1,
+    "BNK_05": 46.0
+  },
+  "proposed_test_window": [
+    "2026-09-01 00:00:00+01:00",
+    "2026-10-31 23:00:00+01:00"
+  ]
+}

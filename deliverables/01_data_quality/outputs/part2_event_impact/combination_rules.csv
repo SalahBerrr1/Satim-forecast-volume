@@ -1,0 +1,10 @@
+overlap kind,rule,series-days,RMSE (log),bias (log)
+all overlaps,multiplicative (add log-effects),2680,0.4593875265431376,0.07757043195430167
+all overlaps,strongest event only,2680,0.4752899605610997,0.13631322437081905
+all overlaps,additive (add % uplifts),2680,0.4699529949129134,0.0728365195527609
+calendar × calendar or declared × declared,multiplicative (add log-effects),2543,0.46336674237093567,0.08405587275861641
+calendar × calendar or declared × declared,strongest event only,2543,0.4791700275588704,0.14185364136158893
+calendar × calendar or declared × declared,additive (add % uplifts),2543,0.474318289795477,0.07856167678977119
+calendar × declared,multiplicative (add log-effects),137,0.3779948075041511,-0.042812604289292205
+calendar × declared,strongest event only,137,0.3964321563626764,0.03347176154214903
+calendar × declared,additive (add % uplifts),137,0.3799245362858267,-0.03343409981743741

@@ -62,7 +62,7 @@ All paths inside `app/main.py` resolve relative to the `backend/` root directory
 
 ## 4. Virtual Environment Setup
 
-From inside the `backend/` directory:
+From inside the `deliverables/03_backend/` directory:
 
 ```bash
 python -m venv .venv
@@ -89,7 +89,7 @@ pip install -r requirements.txt
 
 ## 6. How to Run the API
 
-Start the FastAPI server from the `backend/` directory:
+Start the FastAPI server from the `deliverables/03_backend/` directory:
 
 ```bash
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
@@ -164,7 +164,7 @@ The HTTP response header `X-Forecast-Mode` explicitly identifies the active mode
 
 ## 13. Running the Test Suite
 
-From inside the `backend/` directory:
+From inside the `deliverables/03_backend/` directory:
 
 ```bash
 pytest tests/ -v
@@ -183,7 +183,7 @@ No file exceeds GitHub's 100 MB hard limit, so `.gitattributes` / Git LFS is not
 
 ```bash
 git lfs install
-git lfs track "backend/data/raw/transactions_hourly_train.csv"
+git lfs track "deliverables/03_backend/data/raw/transactions_hourly_train.csv"
 git add .gitattributes
 ```
 
@@ -212,7 +212,7 @@ No continuous live actual-transactions feed exists in this repository (`transact
 - **`CsvActualsAdapter` / Manual API Ingestion (`data_scope="real"`)**: Ingests real delayed/batch actuals cleanly, preserving `NaN` missingness and preventing duplicate keys.
 - **Explicit Synthetic Demo (`data_scope="synthetic_demo"`)**: Isolated demonstration dataset (`is_synthetic=True`), **never** mixed with real evaluations or retraining data gates.
 
-Initialize SQLite storage and seed the protected champion + synthetic demo data from `backend/`:
+Initialize SQLite storage and seed the protected champion + synthetic demo data from `deliverables/03_backend/`:
 
 ```powershell
 python -m src.monitoring.init_storage --with-synthetic-demo

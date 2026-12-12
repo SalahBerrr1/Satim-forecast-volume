@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -314,6 +315,9 @@ def test_promoted_peak_detection_predicted_eval_and_parity_with_candidate() -> N
 
 
 def test_production_vs_isolated_candidate_api_and_inference_parity() -> None:
+    if not INTEGRATION_DIR.is_dir():
+        pytest.skip(f"isolated candidate code not in the repository: {INTEGRATION_DIR} "
+                    "(diagnostics/improvement_experiments/integration was never committed)")
     _load_candidate_pkg()
     from _cand_integration.app.main import create_candidate_app
     from _cand_integration.src.candidate_pipeline import run_candidate_bundle_inference

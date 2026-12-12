@@ -1,8 +1,8 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
-/node_modules
-/.pnp
+node_modules/
+.pnp
 .pnp.*
 .yarn/*
 !.yarn/patches
@@ -11,14 +11,14 @@
 !.yarn/versions
 
 # testing
-/coverage
+coverage/
 
 # next.js
-/.next/
-/out/
+.next/
+deliverables/04_web_app/out/
 
 # production
-/build
+deliverables/04_web_app/build
 
 # misc
 .DS_Store
@@ -41,11 +41,12 @@ yarn-error.log*
 next-env.d.ts
 
 # Python / ML Backend
-backend/venv/
-backend/**/__pycache__/
-backend/.pytest_cache/
-backend/artifacts/monitoring/*.db
-backend/artifacts/monitoring/*.json
+deliverables/03_backend/venv/
+.venv/
+**/__pycache__/
+deliverables/03_backend/.pytest_cache/
+deliverables/03_backend/artifacts/monitoring/*.db
+deliverables/03_backend/artifacts/monitoring/*.json
 
 # Local Env
 .env.local

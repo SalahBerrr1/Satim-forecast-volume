@@ -1,0 +1,44 @@
+{
+  "events": 160,
+  "series_hours_touched_by_events": 0.5915,
+  "baseline": {
+    "bias": 1.0032,
+    "wape_clean_hours": 0.091
+  },
+  "median_uplift_by_group": {
+    "rentrée scolaire": 1.394,
+    "soldes et campagnes commerciales": 1.363,
+    "Ramadan": 1.248,
+    "activité touristique": 1.188,
+    "salaires/pensions/prestations": 1.169,
+    "échéance administrative ou financière": 1.113,
+    "jour férié national": 0.983,
+    "fête religieuse": 0.897,
+    "sport": 0.853,
+    "billetterie en ligne": 1.961,
+    "tranche AADL": 1.843,
+    "campagne de souscription": 1.714,
+    "promotion commerçant": 1.292,
+    "campagne de factures": 1.243,
+    "mise en service d'un service numérique": 0.861,
+    "maintenance ou incident planifié": 0.346
+  },
+  "level_cut_points": [
+    1.1,
+    1.3
+  ],
+  "declared_calibration": {
+    "exact": 0.368,
+    "within_one": 0.921,
+    "weighted_kappa": 0.306
+  },
+  "spillover_other_banks": 1.0017,
+  "declarations_overlapping_calendar": 0.76,
+  "best_combination_rule": "multiplicative (add log-effects)",
+  "ablation_mean_delta_wape_pts_all6": {
+    "+24h": 0.177,
+    "+168h": 0.29
+  },
+  "ablation_adopted_groups": [],
+  "runtime_min": 11.7
+}

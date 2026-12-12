@@ -1,0 +1,14 @@
+source,event,category / type,status,impact,hours,estimated effect
+declared (BNK_01),Paiement 3ème tranche AADL (vague 3),tranche AADL,approuvé,élevé,246,1.3319058400031365
+declared (BNK_04),Paiement tranche automne LPP 2026,tranche AADL,approuvé,élevé,240,1.2997629936381303
+declared (BNK_02),Lancement Paiement Instantané P2M par Alias Mobile (DZMobPay),mise en service d'un service numérique,approuvé,élevé,327,1.1811447814830547
+declared (BNK_03),Bonus rechargement mobile opérateurs week-end,promotion commerçant,approuvé,faible,34,1.0829588031650006
+calendar,Versement Pensions CNR & Retraites (2026-09),salaires/pensions/prestations,confirmé,moyen,1932,1.0615148605860203
+calendar,Rentrée Scolaire & Réinscriptions Universitaires 2026,rentrée scolaire,confirmé,élevé,9519,1.0544239900226549
+declared (BNK_01),Maintenance planifiée frontal d'autorisation CIB BNK_01,maintenance ou incident planifié,approuvé,moyen,12,1.0496284489829641
+calendar,Paie Fonction Publique & Secteur Public (2026-10),salaires/pensions/prestations,confirmé,élevé,4540,1.0387666483364084
+calendar,Salon International du Livre d'Alger — SILA 2026 (SAFEX),activité touristique,estimé,moyen,921,1.0311936492440543
+calendar,Paie Fonction Publique & Secteur Public (2026-09),salaires/pensions/prestations,confirmé,élevé,3647,1.0309400487022573
+calendar,Salon Commercial & Automnal d'Oran 2026 (CCO),activité touristique,confirmé,faible,1245,1.0209938191283179
+calendar,Versement Pensions CNR & Retraites (2026-10),salaires/pensions/prestations,confirmé,moyen,1935,1.0026670807825404
+calendar,Match International Équipe Nationale (Stade Miloud Hadefi Oran),sport,confirmé,moyen,60,0.9872048274755074

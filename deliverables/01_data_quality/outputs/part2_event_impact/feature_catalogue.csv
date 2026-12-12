@@ -1,0 +1,17 @@
+feature(s),family,evidence in this notebook,status
+"lag_h, lag_h1, lag_day",history,F17: residual deviations persist for hours; ACF lag-1 high,model 02
+"lag_w1..w4, normal, normal_med",history,F17: weekly cycle (lag 168) dominates; F18 redundant but harmless for trees,model 02
+"roll24, roll168, trend_w",history,growth +8…+50 %/yr (task 01) — level and trend,model 02
+surge_now,history,F17: deviations persist — a surge in progress continues,model 02
+"hour, dow, how, weekend, dom, month, doy",calendar,F17 daily/weekly ACF; GUICHET hours (task 01),model 02
+"ramadan, ramadan_day, ramadan_hour",calendar,F13: Ramadan shifts the daily peak,model 02
+cal_<category> (status × scope weight),events,F3/F4: effect per category & listed channel; F6 regional damping,model 02
+pre_<category> (48 h before),events,F14: anticipation before holidays / salaries,model 02
+"dec_<type> (approved, own bank only, level)",events,"F8: bank-specific, no spillover; F5 level = magnitude",model 02
+"cal_impact, dec_impact",events,F5: expected level informative about magnitude,model 02
+prior_log_uplift,events (new),"F3/F10: measured per category×channel effect, shrunk, train-only",Part 2 ablation
+"n_active, overlap_cal_dec",events (new),F12/F13: overlaps frequent; interaction term,Part 2 ablation
+"ev_hours_since, ev_hours_to_end",events (new),F12/F14: intensity varies inside multi-day events,Part 2 ablation
+post_event_24h,events (new),F14: after-effects for some categories,Part 2 ablation
+bank_id × event (via tree splits),identity,F7: bank sensitivity differs,model 02
+declarer reliability weight,events (proposed),F9/F10: calibration differs by user,product (needs ≥ 3 events per user)

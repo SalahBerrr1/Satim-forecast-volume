@@ -1,0 +1,17 @@
+source,group,events,with_label,label_rate,median_uplift
+calendar,sport,7,7,1.0,0.852557979597295
+calendar,rentrée scolaire,4,4,1.0,1.3938027813059084
+declared,maintenance ou incident planifié,4,4,1.0,0.3459164301211876
+declared,billetterie en ligne,4,4,1.0,1.960748762651627
+declared,tranche AADL,5,5,1.0,1.8434883856319497
+declared,mise en service d'un service numérique,4,3,0.75,0.8609067608249212
+declared,campagne de souscription,8,5,0.625,1.4853066922482858
+declared,promotion commerçant,9,4,0.4444444444444444,1.2921447303720701
+calendar,salaires/pensions/prestations,44,19,0.4318181818181818,1.1686825153548417
+declared,campagne de factures,8,3,0.375,1.242738707001261
+calendar,fête religieuse,14,4,0.2857142857142857,0.8967740609943713
+calendar,jour férié national,9,0,0.0,0.9834338053180055
+calendar,soldes et campagnes commerciales,5,0,0.0,1.363308994241385
+calendar,Ramadan,2,0,0.0,1.2477716785911264
+calendar,activité touristique,8,0,0.0,1.1883294701832399
+calendar,échéance administrative ou financière,7,0,0.0,1.1130564639811065

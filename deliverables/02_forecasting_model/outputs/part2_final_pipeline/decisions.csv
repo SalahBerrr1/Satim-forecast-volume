@@ -1,0 +1,13 @@
+step,choice,adopted,evidence
+Ensemble (before optimisation),+1h → single LightGBM,False,best single: single LightGBM; no ensemble beats it in both months
+Ensemble (before optimisation),+24h → single LightGBM,False,best single: single LightGBM; no ensemble beats it in both months
+Ensemble (before optimisation),+168h → single LightGBM,False,best single: single LightGBM; no ensemble beats it in both months
+Tuning,+1h tuned parameters,False,"validation WAPE 8.67% → 8.90% (July +0.15%, August +0.30%)."
+Tuning,+24h tuned parameters,False,"validation WAPE 10.59% → 11.65% (July +0.57%, August +1.52%)."
+Tuning,+168h tuned parameters,False,"validation WAPE 10.69% → 11.00% (July +0.29%, August +0.33%)."
+Seed bagging,+1h LightGBM bag of 3 seeds,True,validation WAPE 8.67% → 8.47%.
+Seed bagging,+24h LightGBM bag of 3 seeds,False,validation WAPE 10.59% → 10.58%.
+Seed bagging,+168h LightGBM bag of 3 seeds,True,validation WAPE 10.69% → 10.43%.
+Final ensemble,+1h → single LightGBM,False,no ensemble beats the single model in both months
+Final ensemble,+24h → single LightGBM,False,no ensemble beats the single model in both months
+Final ensemble,+168h → single LightGBM,False,no ensemble beats the single model in both months

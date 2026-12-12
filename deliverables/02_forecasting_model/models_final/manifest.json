@@ -1,0 +1,870 @@
+{
+  "trained_on": "2025-01-29 → 2026-10-31",
+  "horizons": {
+    "+1h": {
+      "lightgbm_params": {
+        "learning_rate": 0.05,
+        "num_leaves": 63,
+        "min_child_samples": 50,
+        "feature_fraction": 0.8,
+        "bagging_fraction": 0.8,
+        "bagging_freq": 1,
+        "lambda_l2": 1.0,
+        "max_bin": 255,
+        "verbose": -1,
+        "n_jobs": -1,
+        "seed": 42
+      },
+      "lightgbm_seed_bag": [
+        42,
+        7,
+        123
+      ],
+      "ensemble": "single LightGBM",
+      "ensemble_members": [
+        "LightGBM"
+      ],
+      "ensemble_weights": [
+        1.0
+      ],
+      "cqr_offsets_log1p": {
+        "ECOMMERCE": 0.02671287220722185,
+        "GAB": 0.01472978935799496,
+        "GUICHET": 0.0,
+        "MOBILE": 0.018600610545806084,
+        "TPE": 0.01754388760962655
+      },
+      "files": [
+        {
+          "file": "lgb_h1_q10_s42.txt",
+          "trees": 730
+        },
+        {
+          "file": "lgb_h1_q50_s42.txt",
+          "trees": 1188
+        },
+        {
+          "file": "lgb_h1_q90_s42.txt",
+          "trees": 1672
+        },
+        {
+          "file": "lgb_h1_q10_s7.txt",
+          "trees": 574
+        },
+        {
+          "file": "lgb_h1_q50_s7.txt",
+          "trees": 2214
+        },
+        {
+          "file": "lgb_h1_q90_s7.txt",
+          "trees": 2338
+        },
+        {
+          "file": "lgb_h1_q10_s123.txt",
+          "trees": 1195
+        },
+        {
+          "file": "lgb_h1_q50_s123.txt",
+          "trees": 2268
+        },
+        {
+          "file": "lgb_h1_q90_s123.txt",
+          "trees": 2442
+        }
+      ],
+      "feature_columns": [
+        "bank_id",
+        "channel",
+        "hour",
+        "dow",
+        "how",
+        "dom",
+        "month",
+        "doy",
+        "weekend",
+        "days_since_launch",
+        "ramadan_day",
+        "ramadan",
+        "ramadan_hour",
+        "lag_h",
+        "lag_h1",
+        "lag_day",
+        "lag_w1",
+        "lag_w2",
+        "lag_w3",
+        "lag_w4",
+        "normal",
+        "normal_med",
+        "roll24",
+        "roll168",
+        "trend_w",
+        "surge_now",
+        "cal_activite_touristique",
+        "pre_activite_touristique",
+        "cal_fete_religieuse",
+        "pre_fete_religieuse",
+        "cal_jour_ferie_national",
+        "pre_jour_ferie_national",
+        "cal_rentree_scolaire",
+        "pre_rentree_scolaire",
+        "cal_salaires_pensions_prestations",
+        "pre_salaires_pensions_prestations",
+        "cal_soldes_et_campagnes_commerciales",
+        "pre_soldes_et_campagnes_commerciales",
+        "cal_sport",
+        "pre_sport",
+        "cal_echeance_administrative_ou_financiere",
+        "pre_echeance_administrative_ou_financiere",
+        "cal_impact",
+        "dec_billetterie_en_ligne",
+        "dec_campagne_de_factures",
+        "dec_campagne_de_souscription",
+        "dec_maintenance_ou_incident_planifie",
+        "dec_mise_en_service_d_un_service_numerique",
+        "dec_promotion_commercant",
+        "dec_tranche_aadl",
+        "dec_impact"
+      ],
+      "test_metrics": {
+        "WAPE": 0.0836,
+        "MAE": 89.1321,
+        "precision": 0.7595,
+        "recall": 0.3873,
+        "F1": 0.513,
+        "coverage P10–P90": 0.8004,
+        "interval score": 0.3833
+      }
+    },
+    "+24h": {
+      "lightgbm_params": {
+        "learning_rate": 0.05,
+        "num_leaves": 63,
+        "min_child_samples": 50,
+        "feature_fraction": 0.8,
+        "bagging_fraction": 0.8,
+        "bagging_freq": 1,
+        "lambda_l2": 1.0,
+        "max_bin": 255,
+        "verbose": -1,
+        "n_jobs": -1,
+        "seed": 42
+      },
+      "lightgbm_seed_bag": [
+        42
+      ],
+      "ensemble": "single LightGBM",
+      "ensemble_members": [
+        "LightGBM"
+      ],
+      "ensemble_weights": [
+        1.0
+      ],
+      "cqr_offsets_log1p": {
+        "ECOMMERCE": 0.04036280930358238,
+        "GAB": 0.015837381204517165,
+        "GUICHET": 0.0,
+        "MOBILE": 0.021359875792857252,
+        "TPE": 0.01543836210969296
+      },
+      "files": [
+        {
+          "file": "lgb_h24_q10_s42.txt",
+          "trees": 658
+        },
+        {
+          "file": "lgb_h24_q50_s42.txt",
+          "trees": 1174
+        },
+        {
+          "file": "lgb_h24_q90_s42.txt",
+          "trees": 444
+        }
+      ],
+      "feature_columns": [
+        "bank_id",
+        "channel",
+        "hour",
+        "dow",
+        "how",
+        "dom",
+        "month",
+        "doy",
+        "weekend",
+        "days_since_launch",
+        "ramadan_day",
+        "ramadan",
+        "ramadan_hour",
+        "lag_h",
+        "lag_h1",
+        "lag_day",
+        "lag_w1",
+        "lag_w2",
+        "lag_w3",
+        "lag_w4",
+        "normal",
+        "normal_med",
+        "roll24",
+        "roll168",
+        "trend_w",
+        "surge_now",
+        "cal_activite_touristique",
+        "pre_activite_touristique",
+        "cal_fete_religieuse",
+        "pre_fete_religieuse",
+        "cal_jour_ferie_national",
+        "pre_jour_ferie_national",
+        "cal_rentree_scolaire",
+        "pre_rentree_scolaire",
+        "cal_salaires_pensions_prestations",
+        "pre_salaires_pensions_prestations",
+        "cal_soldes_et_campagnes_commerciales",
+        "pre_soldes_et_campagnes_commerciales",
+        "cal_sport",
+        "pre_sport",
+        "cal_echeance_administrative_ou_financiere",
+        "pre_echeance_administrative_ou_financiere",
+        "cal_impact",
+        "dec_billetterie_en_ligne",
+        "dec_campagne_de_factures",
+        "dec_campagne_de_souscription",
+        "dec_maintenance_ou_incident_planifie",
+        "dec_mise_en_service_d_un_service_numerique",
+        "dec_promotion_commercant",
+        "dec_tranche_aadl",
+        "dec_impact"
+      ],
+      "test_metrics": {
+        "WAPE": 0.0985,
+        "MAE": 104.9666,
+        "precision": 0.7019,
+        "recall": 0.2873,
+        "F1": 0.4077,
+        "coverage P10–P90": 0.8371,
+        "interval score": 0.4507
+      }
+    },
+    "+168h": {
+      "lightgbm_params": {
+        "learning_rate": 0.05,
+        "num_leaves": 63,
+        "min_child_samples": 50,
+        "feature_fraction": 0.8,
+        "bagging_fraction": 0.8,
+        "bagging_freq": 1,
+        "lambda_l2": 1.0,
+        "max_bin": 255,
+        "verbose": -1,
+        "n_jobs": -1,
+        "seed": 42
+      },
+      "lightgbm_seed_bag": [
+        42,
+        7,
+        123
+      ],
+      "ensemble": "single LightGBM",
+      "ensemble_members": [
+        "LightGBM"
+      ],
+      "ensemble_weights": [
+        1.0
+      ],
+      "cqr_offsets_log1p": {
+        "ECOMMERCE": 0.06429141954306594,
+        "GAB": 0.024786155437453772,
+        "GUICHET": 7.776115860549656e-37,
+        "MOBILE": 0.023974613702249847,
+        "TPE": 0.02947371667858345
+      },
+      "files": [
+        {
+          "file": "lgb_h168_q10_s42.txt",
+          "trees": 798
+        },
+        {
+          "file": "lgb_h168_q50_s42.txt",
+          "trees": 2295
+        },
+        {
+          "file": "lgb_h168_q90_s42.txt",
+          "trees": 541
+        },
+        {
+          "file": "lgb_h168_q10_s7.txt",
+          "trees": 980
+        },
+        {
+          "file": "lgb_h168_q50_s7.txt",
+          "trees": 3831
+        },
+        {
+          "file": "lgb_h168_q90_s7.txt",
+          "trees": 694
+        },
+        {
+          "file": "lgb_h168_q10_s123.txt",
+          "trees": 1014
+        },
+        {
+          "file": "lgb_h168_q50_s123.txt",
+          "trees": 1879
+        },
+        {
+          "file": "lgb_h168_q90_s123.txt",
+          "trees": 716
+        }
+      ],
+      "feature_columns": [
+        "bank_id",
+        "channel",
+        "hour",
+        "dow",
+        "how",
+        "dom",
+        "month",
+        "doy",
+        "weekend",
+        "days_since_launch",
+        "ramadan_day",
+        "ramadan",
+        "ramadan_hour",
+        "lag_h",
+        "lag_h1",
+        "lag_day",
+        "lag_w1",
+        "lag_w2",
+        "lag_w3",
+        "lag_w4",
+        "normal",
+        "normal_med",
+        "roll24",
+        "roll168",
+        "trend_w",
+        "surge_now",
+        "cal_activite_touristique",
+        "pre_activite_touristique",
+        "cal_fete_religieuse",
+        "pre_fete_religieuse",
+        "cal_jour_ferie_national",
+        "pre_jour_ferie_national",
+        "cal_rentree_scolaire",
+        "pre_rentree_scolaire",
+        "cal_salaires_pensions_prestations",
+        "pre_salaires_pensions_prestations",
+        "cal_soldes_et_campagnes_commerciales",
+        "pre_soldes_et_campagnes_commerciales",
+        "cal_sport",
+        "pre_sport",
+        "cal_echeance_administrative_ou_financiere",
+        "pre_echeance_administrative_ou_financiere",
+        "cal_impact",
+        "dec_billetterie_en_ligne",
+        "dec_campagne_de_factures",
+        "dec_campagne_de_souscription",
+        "dec_maintenance_ou_incident_planifie",
+        "dec_mise_en_service_d_un_service_numerique",
+        "dec_promotion_commercant",
+        "dec_tranche_aadl",
+        "dec_impact"
+      ],
+      "test_metrics": {
+        "WAPE": 0.0991,
+        "MAE": 105.6641,
+        "precision": 0.6304,
+        "recall": 0.2092,
+        "F1": 0.3141,
+        "coverage P10–P90": 0.8318,
+        "interval score": 0.5019
+      }
+    }
+  },
+  "usage": "Build features with forecast_lib.build_features(panel, raw, spec, H); P50 = average of the LightGBM q50 seeds (combined with XGBoost/CatBoost by the listed weights if an ensemble is used); band = LightGBM q10/q90 scaled to the P50, then widened in log1p space by the per-channel CQR offsets.",
+  "peak_alert": {
+    "+1h": {
+      "wording": "expected volume peak",
+      "design": "single alert level (the two-level design was not confirmed on the test set, part 3)",
+      "model_files": [
+        "peak_clf_h1_s42.txt",
+        "peak_clf_h1_s7.txt",
+        "peak_clf_h1_s123.txt"
+      ],
+      "trees": {
+        "peak_clf_h1_s42.txt": 380,
+        "peak_clf_h1_s7.txt": 217,
+        "peak_clf_h1_s123.txt": 146
+      },
+      "seeds_averaged": [
+        42,
+        7,
+        123
+      ],
+      "aggregation": "mean of the seed probabilities",
+      "decision_threshold": 0.89,
+      "threshold_per_seed_validation": {
+        "42": 0.88,
+        "7": 0.9,
+        "123": 0.89
+      },
+      "features": [
+        "bank_id",
+        "channel",
+        "hour",
+        "dow",
+        "how",
+        "dom",
+        "month",
+        "doy",
+        "weekend",
+        "days_since_launch",
+        "ramadan_day",
+        "ramadan",
+        "ramadan_hour",
+        "lag_h",
+        "lag_h1",
+        "lag_day",
+        "lag_w1",
+        "lag_w2",
+        "lag_w3",
+        "lag_w4",
+        "normal",
+        "normal_med",
+        "roll24",
+        "roll168",
+        "trend_w",
+        "surge_now",
+        "cal_activite_touristique",
+        "pre_activite_touristique",
+        "cal_fete_religieuse",
+        "pre_fete_religieuse",
+        "cal_jour_ferie_national",
+        "pre_jour_ferie_national",
+        "cal_rentree_scolaire",
+        "pre_rentree_scolaire",
+        "cal_salaires_pensions_prestations",
+        "pre_salaires_pensions_prestations",
+        "cal_soldes_et_campagnes_commerciales",
+        "pre_soldes_et_campagnes_commerciales",
+        "cal_sport",
+        "pre_sport",
+        "cal_echeance_administrative_ou_financiere",
+        "pre_echeance_administrative_ou_financiere",
+        "cal_impact",
+        "dec_billetterie_en_ligne",
+        "dec_campagne_de_factures",
+        "dec_campagne_de_souscription",
+        "dec_maintenance_ou_incident_planifie",
+        "dec_mise_en_service_d_un_service_numerique",
+        "dec_promotion_commercant",
+        "dec_tranche_aadl",
+        "dec_impact",
+        "f_p50_over_normal",
+        "f_p90_over_normal",
+        "f_excess_share"
+      ],
+      "derived_features": {
+        "f_p50_over_normal": "P50 / max(normal, 1)",
+        "f_p90_over_normal": "P90 / max(normal, 1)",
+        "f_excess_share": "(P50 - normal) / series_mean"
+      },
+      "normal": "mean of the same hour over the last 4 weeks known at forecast time (feature 'normal' of forecast_lib)",
+      "series_mean": {
+        "BNK_01|GAB": 3025.741,
+        "BNK_01|MOBILE": 811.817,
+        "BNK_01|ECOMMERCE": 607.491,
+        "BNK_01|TPE": 245.668,
+        "BNK_01|GUICHET": 116.671,
+        "BNK_02|GAB": 772.129,
+        "BNK_02|MOBILE": 773.317,
+        "BNK_02|ECOMMERCE": 631.128,
+        "BNK_02|TPE": 252.893,
+        "BNK_02|GUICHET": 19.616,
+        "BNK_03|GAB": 6458.665,
+        "BNK_03|MOBILE": 3403.769,
+        "BNK_03|ECOMMERCE": 1499.836,
+        "BNK_03|TPE": 108.513,
+        "BNK_03|GUICHET": 37.496,
+        "BNK_04|GAB": 1800.273,
+        "BNK_04|MOBILE": 434.465,
+        "BNK_04|ECOMMERCE": 348.378,
+        "BNK_04|TPE": 181.284,
+        "BNK_04|GUICHET": 70.779,
+        "BNK_05|GAB": 413.476,
+        "BNK_05|MOBILE": 305.376,
+        "BNK_05|ECOMMERCE": 347.482,
+        "BNK_05|TPE": 133.863,
+        "BNK_05|GUICHET": 11.48
+      },
+      "validation_bag_at_threshold": {
+        "precision": 0.6977,
+        "recall": 0.5398,
+        "F1": 0.6087,
+        "false-alarm rate": 0.0173
+      },
+      "validation_per_seed_part3": [
+        {
+          "seed": 42,
+          "threshold": 0.88,
+          "precision": 0.6856,
+          "recall": 0.5519,
+          "F1": 0.6115,
+          "false-alarm rate": 0.0187
+        },
+        {
+          "seed": 7,
+          "threshold": 0.9,
+          "precision": 0.6922,
+          "recall": 0.5382,
+          "F1": 0.6056,
+          "false-alarm rate": 0.0177
+        },
+        {
+          "seed": 123,
+          "threshold": 0.89,
+          "precision": 0.6861,
+          "recall": 0.5452,
+          "F1": 0.6076,
+          "false-alarm rate": 0.0184
+        }
+      ],
+      "test_part3_classifier_mean_over_seeds": {
+        "precision": 0.6969,
+        "recall": 0.451,
+        "F1": 0.5475,
+        "false-alarm rate": 0.0087,
+        "label-window hit rate": 0.9231
+      },
+      "test_part3_baseline_rule_mean_over_seeds": {
+        "precision": 0.7537,
+        "recall": 0.383,
+        "F1": 0.5079,
+        "false-alarm rate": 0.0056,
+        "label-window hit rate": 0.9231
+      },
+      "note_test": "test figures = part 3 'level 2' detector (the classifier at its validation threshold for most seeds), scored once"
+    },
+    "+24h": {
+      "wording": "expected volume peak",
+      "design": "single alert level (the two-level design was not confirmed on the test set, part 3)",
+      "model_files": [
+        "peak_clf_h24_s42.txt",
+        "peak_clf_h24_s7.txt",
+        "peak_clf_h24_s123.txt"
+      ],
+      "trees": {
+        "peak_clf_h24_s42.txt": 206,
+        "peak_clf_h24_s7.txt": 176,
+        "peak_clf_h24_s123.txt": 198
+      },
+      "seeds_averaged": [
+        42,
+        7,
+        123
+      ],
+      "aggregation": "mean of the seed probabilities",
+      "decision_threshold": 0.9,
+      "threshold_per_seed_validation": {
+        "42": 0.91,
+        "7": 0.9,
+        "123": 0.9
+      },
+      "features": [
+        "bank_id",
+        "channel",
+        "hour",
+        "dow",
+        "how",
+        "dom",
+        "month",
+        "doy",
+        "weekend",
+        "days_since_launch",
+        "ramadan_day",
+        "ramadan",
+        "ramadan_hour",
+        "lag_h",
+        "lag_h1",
+        "lag_day",
+        "lag_w1",
+        "lag_w2",
+        "lag_w3",
+        "lag_w4",
+        "normal",
+        "normal_med",
+        "roll24",
+        "roll168",
+        "trend_w",
+        "surge_now",
+        "cal_activite_touristique",
+        "pre_activite_touristique",
+        "cal_fete_religieuse",
+        "pre_fete_religieuse",
+        "cal_jour_ferie_national",
+        "pre_jour_ferie_national",
+        "cal_rentree_scolaire",
+        "pre_rentree_scolaire",
+        "cal_salaires_pensions_prestations",
+        "pre_salaires_pensions_prestations",
+        "cal_soldes_et_campagnes_commerciales",
+        "pre_soldes_et_campagnes_commerciales",
+        "cal_sport",
+        "pre_sport",
+        "cal_echeance_administrative_ou_financiere",
+        "pre_echeance_administrative_ou_financiere",
+        "cal_impact",
+        "dec_billetterie_en_ligne",
+        "dec_campagne_de_factures",
+        "dec_campagne_de_souscription",
+        "dec_maintenance_ou_incident_planifie",
+        "dec_mise_en_service_d_un_service_numerique",
+        "dec_promotion_commercant",
+        "dec_tranche_aadl",
+        "dec_impact",
+        "f_p50_over_normal",
+        "f_p90_over_normal",
+        "f_excess_share"
+      ],
+      "derived_features": {
+        "f_p50_over_normal": "P50 / max(normal, 1)",
+        "f_p90_over_normal": "P90 / max(normal, 1)",
+        "f_excess_share": "(P50 - normal) / series_mean"
+      },
+      "normal": "mean of the same hour over the last 4 weeks known at forecast time (feature 'normal' of forecast_lib)",
+      "series_mean": {
+        "BNK_01|GAB": 3025.741,
+        "BNK_01|MOBILE": 811.817,
+        "BNK_01|ECOMMERCE": 607.491,
+        "BNK_01|TPE": 245.668,
+        "BNK_01|GUICHET": 116.671,
+        "BNK_02|GAB": 772.129,
+        "BNK_02|MOBILE": 773.317,
+        "BNK_02|ECOMMERCE": 631.128,
+        "BNK_02|TPE": 252.893,
+        "BNK_02|GUICHET": 19.616,
+        "BNK_03|GAB": 6458.665,
+        "BNK_03|MOBILE": 3403.769,
+        "BNK_03|ECOMMERCE": 1499.836,
+        "BNK_03|TPE": 108.513,
+        "BNK_03|GUICHET": 37.496,
+        "BNK_04|GAB": 1800.273,
+        "BNK_04|MOBILE": 434.465,
+        "BNK_04|ECOMMERCE": 348.378,
+        "BNK_04|TPE": 181.284,
+        "BNK_04|GUICHET": 70.779,
+        "BNK_05|GAB": 413.476,
+        "BNK_05|MOBILE": 305.376,
+        "BNK_05|ECOMMERCE": 347.482,
+        "BNK_05|TPE": 133.863,
+        "BNK_05|GUICHET": 11.48
+      },
+      "validation_bag_at_threshold": {
+        "precision": 0.645,
+        "recall": 0.4383,
+        "F1": 0.5219,
+        "false-alarm rate": 0.0178
+      },
+      "validation_per_seed_part3": [
+        {
+          "seed": 42,
+          "threshold": 0.91,
+          "precision": 0.6527,
+          "recall": 0.432,
+          "F1": 0.5199,
+          "false-alarm rate": 0.017
+        },
+        {
+          "seed": 7,
+          "threshold": 0.9,
+          "precision": 0.6265,
+          "recall": 0.4422,
+          "F1": 0.5185,
+          "false-alarm rate": 0.0195
+        },
+        {
+          "seed": 123,
+          "threshold": 0.9,
+          "precision": 0.6395,
+          "recall": 0.4301,
+          "F1": 0.5143,
+          "false-alarm rate": 0.0179
+        }
+      ],
+      "test_part3_classifier_mean_over_seeds": {
+        "precision": 0.6432,
+        "recall": 0.3351,
+        "F1": 0.4406,
+        "false-alarm rate": 0.0083,
+        "label-window hit rate": 0.7179
+      },
+      "test_part3_baseline_rule_mean_over_seeds": {
+        "precision": 0.7115,
+        "recall": 0.2791,
+        "F1": 0.4008,
+        "false-alarm rate": 0.005,
+        "label-window hit rate": 0.6923
+      },
+      "note_test": "test figures = part 3 'level 2' detector (the classifier at its validation threshold for most seeds), scored once"
+    },
+    "+168h": {
+      "wording": "expected volume peak",
+      "design": "single alert level (the two-level design was not confirmed on the test set, part 3)",
+      "model_files": [
+        "peak_clf_h168_s42.txt",
+        "peak_clf_h168_s7.txt",
+        "peak_clf_h168_s123.txt"
+      ],
+      "trees": {
+        "peak_clf_h168_s42.txt": 178,
+        "peak_clf_h168_s7.txt": 109,
+        "peak_clf_h168_s123.txt": 213
+      },
+      "seeds_averaged": [
+        42,
+        7,
+        123
+      ],
+      "aggregation": "mean of the seed probabilities",
+      "decision_threshold": 0.89,
+      "threshold_per_seed_validation": {
+        "42": 0.88,
+        "7": 0.89,
+        "123": 0.9
+      },
+      "features": [
+        "bank_id",
+        "channel",
+        "hour",
+        "dow",
+        "how",
+        "dom",
+        "month",
+        "doy",
+        "weekend",
+        "days_since_launch",
+        "ramadan_day",
+        "ramadan",
+        "ramadan_hour",
+        "lag_h",
+        "lag_h1",
+        "lag_day",
+        "lag_w1",
+        "lag_w2",
+        "lag_w3",
+        "lag_w4",
+        "normal",
+        "normal_med",
+        "roll24",
+        "roll168",
+        "trend_w",
+        "surge_now",
+        "cal_activite_touristique",
+        "pre_activite_touristique",
+        "cal_fete_religieuse",
+        "pre_fete_religieuse",
+        "cal_jour_ferie_national",
+        "pre_jour_ferie_national",
+        "cal_rentree_scolaire",
+        "pre_rentree_scolaire",
+        "cal_salaires_pensions_prestations",
+        "pre_salaires_pensions_prestations",
+        "cal_soldes_et_campagnes_commerciales",
+        "pre_soldes_et_campagnes_commerciales",
+        "cal_sport",
+        "pre_sport",
+        "cal_echeance_administrative_ou_financiere",
+        "pre_echeance_administrative_ou_financiere",
+        "cal_impact",
+        "dec_billetterie_en_ligne",
+        "dec_campagne_de_factures",
+        "dec_campagne_de_souscription",
+        "dec_maintenance_ou_incident_planifie",
+        "dec_mise_en_service_d_un_service_numerique",
+        "dec_promotion_commercant",
+        "dec_tranche_aadl",
+        "dec_impact",
+        "f_p50_over_normal",
+        "f_p90_over_normal",
+        "f_excess_share"
+      ],
+      "derived_features": {
+        "f_p50_over_normal": "P50 / max(normal, 1)",
+        "f_p90_over_normal": "P90 / max(normal, 1)",
+        "f_excess_share": "(P50 - normal) / series_mean"
+      },
+      "normal": "mean of the same hour over the last 4 weeks known at forecast time (feature 'normal' of forecast_lib)",
+      "series_mean": {
+        "BNK_01|GAB": 3025.741,
+        "BNK_01|MOBILE": 811.817,
+        "BNK_01|ECOMMERCE": 607.491,
+        "BNK_01|TPE": 245.668,
+        "BNK_01|GUICHET": 116.671,
+        "BNK_02|GAB": 772.129,
+        "BNK_02|MOBILE": 773.317,
+        "BNK_02|ECOMMERCE": 631.128,
+        "BNK_02|TPE": 252.893,
+        "BNK_02|GUICHET": 19.616,
+        "BNK_03|GAB": 6458.665,
+        "BNK_03|MOBILE": 3403.769,
+        "BNK_03|ECOMMERCE": 1499.836,
+        "BNK_03|TPE": 108.513,
+        "BNK_03|GUICHET": 37.496,
+        "BNK_04|GAB": 1800.273,
+        "BNK_04|MOBILE": 434.465,
+        "BNK_04|ECOMMERCE": 348.378,
+        "BNK_04|TPE": 181.284,
+        "BNK_04|GUICHET": 70.779,
+        "BNK_05|GAB": 413.476,
+        "BNK_05|MOBILE": 305.376,
+        "BNK_05|ECOMMERCE": 347.482,
+        "BNK_05|TPE": 133.863,
+        "BNK_05|GUICHET": 11.48
+      },
+      "validation_bag_at_threshold": {
+        "precision": 0.6347,
+        "recall": 0.3709,
+        "F1": 0.4682,
+        "false-alarm rate": 0.0158
+      },
+      "validation_per_seed_part3": [
+        {
+          "seed": 42,
+          "threshold": 0.88,
+          "precision": 0.6136,
+          "recall": 0.3882,
+          "F1": 0.4755,
+          "false-alarm rate": 0.0181
+        },
+        {
+          "seed": 7,
+          "threshold": 0.89,
+          "precision": 0.5958,
+          "recall": 0.3823,
+          "F1": 0.4658,
+          "false-alarm rate": 0.0192
+        },
+        {
+          "seed": 123,
+          "threshold": 0.9,
+          "precision": 0.617,
+          "recall": 0.3615,
+          "F1": 0.4559,
+          "false-alarm rate": 0.0166
+        }
+      ],
+      "test_part3_classifier_mean_over_seeds": {
+        "precision": 0.5711,
+        "recall": 0.2853,
+        "F1": 0.3784,
+        "false-alarm rate": 0.0097,
+        "label-window hit rate": 0.5128
+      },
+      "test_part3_baseline_rule_mean_over_seeds": {
+        "precision": 0.628,
+        "recall": 0.2081,
+        "F1": 0.3116,
+        "false-alarm rate": 0.0056,
+        "label-window hit rate": 0.5385
+      },
+      "note_test": "test figures = part 3 'level 2' detector (the classifier at its validation threshold for most seeds), scored once"
+    }
+  }
+}

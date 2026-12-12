@@ -28,7 +28,6 @@ Everything runs on this machine: no hosted database, no cloud deployment. Prereq
 ```bash
 cd deliverables
 cp .env.example .env                 # fill in: two database passwords, the three demo passwords below, a SERVICE_TOKEN
-# the saved models must be in 02_forecasting_model/models_final/ (174 MB, not in git yet: ask the team)
 docker compose up -d --build         # PostgreSQL 16 + migrations + seed (first start only) + forecasting API on 127.0.0.1:8010
 
 cd 04_web_app

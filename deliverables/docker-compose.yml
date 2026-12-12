@@ -1,0 +1,26 @@
+# Local stack for the SATIM Transaction Forecast demo — everything runs on this machine.
+#   cp .env.example .env        # then fill in the passwords (never commit .env)
+#   docker compose up -d db     # PostgreSQL 16
+# Passwords are read from deliverables/.env; nothing secret is written in this file.
+name: satim-forecast
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: satim-db
+    environment:
+      POSTGRES_DB: satim
+      POSTGRES_USER: satim_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deliverables/.env}
+    ports:
+      - "${DB_PORT:-5433}:5432"          # host port 5433 by default (5432 is often taken by a native PostgreSQL)
+    volumes:
+      - satim_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U satim_owner -d satim"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  satim_pgdata:

@@ -1,0 +1,16 @@
+{
+  "name": "satim-database",
+  "private": true,
+  "type": "module",
+  "description": "Local PostgreSQL schema, migrations, seed and isolation tests for the SATIM Transaction Forecast demo",
+  "scripts": {
+    "migrate": "node migrate.mjs",
+    "seed": "node seed.mjs",
+    "test:isolation": "node test-isolation.mjs",
+    "setup": "node migrate.mjs && node seed.mjs"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "pg": "^8.16.0"
+  }
+}

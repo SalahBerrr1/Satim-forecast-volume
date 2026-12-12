@@ -52,7 +52,7 @@ const FORECAST_SPIKE_CELLS = {
 
 const ORANGE_STRIPE_STYLE = {
   backgroundImage:
-    "repeating-linear-gradient(-45deg, rgba(249, 115, 22, 0.34) 0px, rgba(249, 115, 22, 0.34) 3px, transparent 3px, transparent 6px)",
+    "repeating-linear-gradient(-45deg, color-mix(in oklab, var(--chart-2) 40%, transparent) 0px, color-mix(in oklab, var(--chart-2) 40%, transparent) 3px, transparent 3px, transparent 6px)",
 }
 
 const numberFormatter = new Intl.NumberFormat("en-US")
@@ -60,18 +60,18 @@ const numberFormatter = new Intl.NumberFormat("en-US")
 function getCellColorClass(value, maxVal) {
   const ratio = maxVal > 0 ? value / maxVal : 0
   if (ratio >= 0.8) {
-    return "bg-blue-700 text-white dark:bg-blue-500"
+    return "bg-primary text-primary-foreground"
   }
   if (ratio >= 0.6) {
-    return "bg-blue-600/85 text-white dark:bg-blue-500/80"
+    return "bg-primary/85 text-primary-foreground"
   }
   if (ratio >= 0.4) {
-    return "bg-blue-500/55 text-foreground dark:bg-blue-500/55"
+    return "bg-primary/55 text-foreground"
   }
   if (ratio >= 0.2) {
-    return "bg-blue-500/25 text-foreground dark:bg-blue-500/30"
+    return "bg-primary/25 text-foreground"
   }
-  return "bg-blue-500/10 text-muted-foreground dark:bg-blue-500/15"
+  return "bg-primary/10 text-muted-foreground"
 }
 
 export function HistoricalHourlyHeatmap({ isForecastMode = false }) {
@@ -162,15 +162,15 @@ export function HistoricalHourlyHeatmap({ isForecastMode = false }) {
                       className={cn(
                         "relative flex h-7 w-full items-center justify-center rounded-xs transition-all duration-300 outline-none focus-visible:ring-2 focus-visible:ring-ring",
                         getCellColorClass(value, maxValue),
-                        showSpike && "ring-1 ring-orange-500/80",
+                        showSpike && "ring-1 ring-warning/80",
                         isHovered &&
-                          "scale-105 ring-2 ring-blue-600 dark:ring-blue-300"
+                          "scale-105 ring-2 ring-info"
                       )}
                     >
                       {showSpike && (
                         <span
                           aria-hidden="true"
-                          className="size-2 rounded-full bg-orange-500 ring-2 ring-background shadow-xs"
+                          className="size-2 rounded-full bg-warning ring-2 ring-background shadow-xs"
                         />
                       )}
                     </button>
@@ -189,21 +189,21 @@ export function HistoricalHourlyHeatmap({ isForecastMode = false }) {
           <div className="flex flex-wrap items-center gap-4">
             <div className="flex items-center gap-1.5">
               <span>Low</span>
-              <span className="size-3 rounded-xs bg-blue-500/10" />
-              <span className="size-3 rounded-xs bg-blue-500/25" />
-              <span className="size-3 rounded-xs bg-blue-500/55" />
-              <span className="size-3 rounded-xs bg-blue-600/85" />
-              <span className="size-3 rounded-xs bg-blue-700" />
+              <span className="size-3 rounded-xs bg-primary/10" />
+              <span className="size-3 rounded-xs bg-primary/25" />
+              <span className="size-3 rounded-xs bg-primary/55" />
+              <span className="size-3 rounded-xs bg-primary/85" />
+              <span className="size-3 rounded-xs bg-primary" />
               <span>High</span>
             </div>
 
             {isForecastMode && (
-              <div className="flex items-center gap-1.5 text-orange-600 dark:text-orange-400">
+              <div className="flex items-center gap-1.5 text-warning">
                 <span
-                  className="relative flex size-3.5 items-center justify-center rounded-xs bg-blue-500/20 ring-1 ring-orange-500/80"
+                  className="relative flex size-3.5 items-center justify-center rounded-xs bg-primary/20 ring-1 ring-warning/80"
                   style={ORANGE_STRIPE_STYLE}
                 >
-                  <span className="size-1.5 rounded-full bg-orange-500" />
+                  <span className="size-1.5 rounded-full bg-warning" />
                 </span>
                 <span className="font-medium">Expected Future Spike</span>
               </div>

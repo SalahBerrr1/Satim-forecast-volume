@@ -5,6 +5,7 @@ import { CheckCircle2, XCircle, Building2, CalendarDays, Clock, Radio, EyeOff } 
 import { toast } from "sonner"
 import { useRole } from "@/components/providers/role-provider"
 import { EventAuditTrail } from "@/components/events/event-audit-trail"
+import { MaintenanceAdvisorPanel } from "@/components/events/maintenance-advisor-panel"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -101,6 +102,15 @@ export function ApprovalsView() {
           <span className="inline-flex items-center gap-1.5"><Clock className="size-3.5" />declared {when(e.declared_at)}</span>
           <span>channels: {e.channels}</span>
         </div>
+        {actionable && e.category === "maintenance ou incident planifié" && e.bank_id && (
+          <MaintenanceAdvisorPanel
+            bankId={e.bank_id}
+            channel={String(e.channels || "").split(",").filter(Boolean).length === 1 ? String(e.channels).trim() : "ALL"}
+            startIso={e.start_time}
+            endIso={e.end_time}
+            readOnly
+          />
+        )}
         {openAudit === e.id && <EventAuditTrail key={e.id} eventId={e.id} />}
       </CardContent>
       <CardFooter className="justify-between gap-2">
@@ -129,7 +139,7 @@ export function ApprovalsView() {
     <div className="flex flex-col gap-6">
       <div>
         <div className="flex items-center gap-2">
-          <h2 className="text-2xl font-semibold tracking-tight">Approvals</h2>
+          <h1 className="font-display text-[38px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[42px]">Approvals</h1>
           <Badge variant={queue.length > 0 ? "default" : "secondary"}>{queue.length} to validate</Badge>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">

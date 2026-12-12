@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 import { normalizeEvent } from "@/lib/api-mappers"
 import { useFintechStore } from "@/store/use-fintech-store"
 import { useRole } from "@/components/providers/role-provider"
+import { MaintenanceAdvisorPanel, parseSlotToAlgiersInputs } from "@/components/events/maintenance-advisor-panel"
 import {
   Dialog,
   DialogContent,
@@ -252,8 +253,21 @@ export function DeclareEventDialog({
   }, [open, initialValues, reset])
 
   const watchedStartDate = useWatch({ control, name: "startDate" })
+  const watchedStartTime = useWatch({ control, name: "startTime" })
+  const watchedEndDate = useWatch({ control, name: "endDate" })
+  const watchedEndTime = useWatch({ control, name: "endTime" })
+  const watchedCategory = useWatch({ control, name: "category" })
+  const watchedChannels = useWatch({ control, name: "channels" })
   const [startPickerOpen, setStartPickerOpen] = React.useState(false)
   const [endPickerOpen, setEndPickerOpen] = React.useState(false)
+
+  const advisorStartIso = watchedStartDate
+    ? `${watchedStartDate}T${watchedStartTime || "09:00"}:00+01:00`
+    : null
+  const advisorEndIso = (watchedEndDate || watchedStartDate)
+    ? `${watchedEndDate || watchedStartDate}T${watchedEndTime || "17:00"}:00+01:00`
+    : null
+  const advisorChannel = Array.isArray(watchedChannels) && watchedChannels.length === 1 ? watchedChannels[0] : "ALL"
 
   const handleOpenChange = (nextOpen) => {
     onOpenChange(nextOpen)
@@ -319,7 +333,7 @@ export function DeclareEventDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{dialogTitle}</DialogTitle>
           <DialogDescription>{resolvedDescription}</DialogDescription>
@@ -339,7 +353,7 @@ export function DeclareEventDialog({
               {...register("title")}
             />
             {errors.title && (
-              <p className="text-xs font-medium text-red-600 dark:text-red-400">
+              <p className="text-xs font-medium text-destructive">
                 {errors.title.message}
               </p>
             )}
@@ -401,7 +415,7 @@ export function DeclareEventDialog({
                 }}
               />
               {errors.startDate && (
-                <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                <p className="text-xs font-medium text-destructive">
                   {errors.startDate.message}
                 </p>
               )}
@@ -416,7 +430,7 @@ export function DeclareEventDialog({
                 {...register("startTime")}
               />
               {errors.startTime && (
-                <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                <p className="text-xs font-medium text-destructive">
                   {errors.startTime.message}
                 </p>
               )}
@@ -474,7 +488,7 @@ export function DeclareEventDialog({
                 }}
               />
               {errors.endDate && (
-                <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                <p className="text-xs font-medium text-destructive">
                   {errors.endDate.message}
                 </p>
               )}
@@ -489,7 +503,7 @@ export function DeclareEventDialog({
                 {...register("endTime")}
               />
               {errors.endTime && (
-                <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                <p className="text-xs font-medium text-destructive">
                   {errors.endTime.message}
                 </p>
               )}
@@ -532,7 +546,7 @@ export function DeclareEventDialog({
                 )}
               />
               {errors.category && (
-                <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                <p className="text-xs font-medium text-destructive">
                   {errors.category.message}
                 </p>
               )}
@@ -562,7 +576,7 @@ export function DeclareEventDialog({
                 )}
               />
               {errors.impact && (
-                <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                <p className="text-xs font-medium text-destructive">
                   {errors.impact.message}
                 </p>
               )}
@@ -597,9 +611,29 @@ export function DeclareEventDialog({
               )}
             />
             {errors.channels && (
-              <p className="text-xs font-medium text-red-600 dark:text-red-400">{errors.channels.message}</p>
+              <p className="text-xs font-medium text-destructive">{errors.channels.message}</p>
             )}
           </div>
+
+          {watchedCategory === "maintenance ou incident planifié" && (
+            <MaintenanceAdvisorPanel
+              bankId={roleConfig.bankId || "BNK_01"}
+              channel={advisorChannel}
+              startIso={advisorStartIso}
+              endIso={advisorEndIso}
+              onSelectSlot={(slot) => {
+                const parsed = parseSlotToAlgiersInputs(slot)
+                if (!parsed) return
+                setValue("startDate", parsed.startDate, { shouldValidate: true })
+                setValue("startTime", parsed.startTime, { shouldValidate: true })
+                setValue("endDate", parsed.endDate, { shouldValidate: true })
+                setValue("endTime", parsed.endTime, { shouldValidate: true })
+                toast.success("Maintenance slot applied", {
+                  description: `${parsed.startDate} ${parsed.startTime} → ${parsed.endDate} ${parsed.endTime}`,
+                })
+              }}
+            />
+          )}
 
           <div className="grid gap-1.5">
             <Label htmlFor="declare-event-visibility">Visibility</Label>

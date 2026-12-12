@@ -19,17 +19,17 @@ import {
 import { Badge } from "@/components/ui/badge"
 
 const HISTORICAL_EVENT_DATA = [
-  { name: "Commercial", value: 45, color: "#1d4ed8" },
-  { name: "Holiday", value: 30, color: "#2563eb" },
-  { name: "Sports", value: 15, color: "#60a5fa" },
-  { name: "Maintenance", value: 10, color: "#93c5fd" },
+  { name: "Commercial", value: 45, color: "var(--chart-1)" },
+  { name: "Holiday", value: 30, color: "var(--chart-2)" },
+  { name: "Sports", value: 15, color: "var(--chart-3)" },
+  { name: "Maintenance", value: 10, color: "var(--chart-4)" },
 ]
 
 const FORECASTED_IMPACT_DATA = [
-  { name: "Holiday", value: 60, color: "#c2410c" },
-  { name: "Commercial", value: 25, color: "#f97316" },
-  { name: "Sports", value: 10, color: "#fb923c" },
-  { name: "Maintenance", value: 5, color: "#fdba74" },
+  { name: "Holiday", value: 60, color: "var(--chart-2)" },
+  { name: "Commercial", value: 25, color: "var(--chart-1)" },
+  { name: "Sports", value: 10, color: "var(--chart-3)" },
+  { name: "Maintenance", value: 5, color: "var(--chart-4)" },
 ]
 
 function CustomTooltip({ active, payload, unitLabel }) {
@@ -152,7 +152,7 @@ export function EventImpactDonutChart({
           {/* Historical Donut: Full 100% width when isForecastMode is false; left column when true */}
           <DonutPanel
             title="Historical Event Frequency"
-            dotClass="bg-blue-600"
+            dotClass="bg-chart-1"
             data={historicalData}
             unitLabel="Frequency"
             fullWidth={!isForecastMode}
@@ -163,7 +163,7 @@ export function EventImpactDonutChart({
             <div className="opacity-100">
               <DonutPanel
                 title="Forecasted Impact"
-                dotClass="bg-orange-500"
+                dotClass="bg-chart-2"
                 data={forecastData}
                 unitLabel="Projected Impact"
                 fullWidth={false}

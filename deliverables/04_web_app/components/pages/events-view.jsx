@@ -27,6 +27,18 @@ import {
   EVENT_CATEGORIES,
 } from "@/components/events/declare-event-dialog"
 import { EventsCalendarView } from "@/components/events/events-calendar-view"
+import { EventAuditTrail } from "@/components/events/event-audit-trail"
+import {
+  EventImpactReplay,
+  isReplayEligible,
+} from "@/components/events/event-impact-replay"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   Card,
   CardContent,
@@ -54,10 +66,10 @@ import {
 } from "@/components/ui/collapsible"
 
 const META_STYLES = {
-  celebration: { icon: Sparkles, badgeClass: "bg-purple-500/10 text-purple-700 border-purple-500/20 dark:text-purple-300" },
-  commerce: { icon: ShoppingBag, badgeClass: "bg-blue-500/10 text-blue-700 border-blue-500/20 dark:text-blue-300" },
-  sport: { icon: Trophy, badgeClass: "bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-300" },
-  maintenance: { icon: Wrench, badgeClass: "bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-300" },
+  celebration: { icon: Sparkles, badgeClass: "bg-primary/10 text-primary border-primary/20" },
+  commerce: { icon: ShoppingBag, badgeClass: "bg-info/10 text-info border-info/20" },
+  sport: { icon: Trophy, badgeClass: "bg-success/10 text-success border-success/20" },
+  maintenance: { icon: Wrench, badgeClass: "bg-warning/10 text-warning border-warning/20" },
 }
 // Dataset categories (calendar) and declared-event types → visual style; anything else gets the neutral style.
 function getCategoryMeta(category) {
@@ -154,6 +166,7 @@ export function EventsView({ initialView = "calendar" }) {
   const [viewMode, setViewMode] = React.useState(initialView)
   const [dialogOpen, setDialogOpen] = React.useState(false)
   const [dialogInitialValues, setDialogInitialValues] = React.useState(null)
+  const [selectedEvent, setSelectedEvent] = React.useState(null)
   const [reloadKey, setReloadKey] = React.useState(0)
 
   const handleOpenBlankDialog = () => {
@@ -374,7 +387,7 @@ export function EventsView({ initialView = "calendar" }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-semibold tracking-tight">Events</h2>
+            <h1 className="font-display text-[38px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[42px]">Events</h1>
             <Badge variant="secondary">{roleConfig.scope}</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -659,13 +672,30 @@ export function EventsView({ initialView = "calendar" }) {
                         return (
                           <TableRow key={event.id}>
                             <TableCell className="pl-4 font-medium">
-                              <div className="flex flex-col">
-                                <span>{event.title}</span>
-                                {event.id && (
-                                  <span className="font-mono text-[11px] font-normal text-muted-foreground">
-                                    {event.id}
-                                  </span>
-                                )}
+                              <div className="flex flex-col items-start gap-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedEvent(event)}
+                                  className="text-left font-medium text-foreground underline-offset-4 hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                >
+                                  {event.title}
+                                </button>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {event.id && (
+                                    <span className="font-mono text-[11px] font-normal text-muted-foreground">
+                                      {event.id}
+                                    </span>
+                                  )}
+                                  {isReplayEligible(event) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedEvent(event)}
+                                      className="rounded border border-primary/25 bg-primary/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-primary hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                                    >
+                                      Replay
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             </TableCell>
 
@@ -803,7 +833,7 @@ export function EventsView({ initialView = "calendar" }) {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <TrendingUp className="size-4 text-orange-500" />
+                <TrendingUp className="size-4 text-warning" />
                 Forecast Integration
               </CardTitle>
               <CardDescription>
@@ -849,6 +879,47 @@ export function EventsView({ initialView = "calendar" }) {
         initialValues={dialogInitialValues}
         onEventCreated={handleEventCreated}
       />
+
+      {/* Event Detail & Impact Replay Dialog (List View) */}
+      <Dialog
+        open={Boolean(selectedEvent)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedEvent(null)
+        }}
+      >
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+          {selectedEvent && (
+            <>
+              <DialogHeader>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={getStatusVariant(selectedEvent.status)}>
+                    {selectedEvent.status}
+                  </Badge>
+                  <Badge variant={getImpactVariant(selectedEvent.impact)}>
+                    {selectedEvent.impact} Impact
+                  </Badge>
+                </div>
+                <DialogTitle className="font-display text-2xl font-normal tracking-tight">
+                  {selectedEvent.title}
+                </DialogTitle>
+                <DialogDescription>
+                  <span className="font-mono text-xs">{selectedEvent.id}</span>
+                  {" · "}
+                  {formatDateRange(
+                    selectedEvent.startDate,
+                    selectedEvent.endDate,
+                    selectedEvent.startTime,
+                    selectedEvent.endTime
+                  )}
+                </DialogDescription>
+              </DialogHeader>
+
+              <EventImpactReplay key={`list-replay-${selectedEvent.id}`} event={selectedEvent} />
+              <EventAuditTrail key={`list-audit-${selectedEvent.id}`} eventId={selectedEvent.id} />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

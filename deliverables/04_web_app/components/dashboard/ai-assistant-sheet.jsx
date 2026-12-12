@@ -477,7 +477,7 @@ export function AiAssistantSheet() {
                             >
                               {copiedId === msg.id ? (
                                 <>
-                                  <Check className="size-3 text-emerald-600" />
+                                  <Check className="size-3 text-success" />
                                   Copied
                                 </>
                               ) : (
@@ -547,9 +547,9 @@ export function AiAssistantSheet() {
 
           {/* Live Listening Indicator */}
           {isRecording && (
-            <div className="flex items-center justify-between border-t border-red-500/30 bg-red-500/10 px-4 py-2 text-xs text-red-700 dark:text-red-300">
+            <div className="flex items-center justify-between border-t border-destructive/30 bg-destructive/10 px-4 py-2 text-xs text-destructive">
               <span className="inline-flex items-center gap-2 font-medium">
-                <span className="size-2 animate-ping rounded-full bg-red-500" />
+                <span className="size-2 animate-ping rounded-full bg-destructive" />
                 {activeRecognitionLang === "fr-FR" && voiceLang === "ar-DZ"
                   ? "Listening in Darija (fr-FR fallback) — click Stop to send"
                   : `Listening in ${activeVoiceLang.label}... Click Stop to send`}
@@ -633,8 +633,8 @@ export function AiAssistantSheet() {
                   className={cn(
                     "shrink-0 transition-colors",
                     isRecording
-                      ? "animate-pulse border-red-500 bg-red-500/15 text-red-600 hover:bg-red-500/20 hover:text-red-700 dark:text-red-400"
-                      : "hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400"
+                      ? "animate-pulse border-destructive bg-destructive/15 text-destructive hover:bg-destructive/20 hover:text-destructive"
+                      : "hover:border-destructive/40 hover:bg-destructive/10 hover:text-destructive"
                   )}
                 >
                   {isRecording ? (

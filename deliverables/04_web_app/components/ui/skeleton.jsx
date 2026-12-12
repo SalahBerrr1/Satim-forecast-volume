@@ -4,7 +4,7 @@ function Skeleton({ className, ...props }) {
   return (
     <div
       data-slot="skeleton"
-      className={cn("bg-muted animate-pulse rounded-md", className)}
+      className={cn("ui-shimmer rounded-md bg-muted", className)}
       {...props}
     />
   )

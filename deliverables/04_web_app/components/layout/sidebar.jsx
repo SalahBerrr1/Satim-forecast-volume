@@ -3,8 +3,8 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { motion } from "motion/react"
 import {
-  Landmark,
   ShieldCheck,
   Building2,
   User,
@@ -85,33 +85,38 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
         aria-current={isActive ? "page" : undefined}
         title={collapsed ? item.title : undefined}
         className={cn(
-          "group flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+          "group relative flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
           collapsed && "justify-center px-2",
           !collapsed && indented && "pl-3",
           isActive
-            ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-xs"
-            : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            ? "text-primary"
+            : "text-sidebar-foreground/70 hover:bg-sidebar-accent/70 hover:text-sidebar-foreground"
         )}
       >
+        {isActive && (
+          <motion.span
+            layoutId={onNavigate ? "nav-pill-mobile" : "nav-pill"}
+            aria-hidden="true"
+            className="absolute inset-0 rounded-lg bg-primary/10 ring-1 ring-primary/15"
+            transition={{ type: "spring", stiffness: 420, damping: 36 }}
+          >
+            <span className="absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-primary" />
+          </motion.span>
+        )}
         <Icon
+          strokeWidth={1.75}
           className={cn(
-            "size-4 shrink-0",
-            isActive
-              ? "text-sidebar-primary-foreground"
-              : "text-muted-foreground group-hover:text-sidebar-accent-foreground"
+            "relative size-4 shrink-0",
+            isActive ? "text-primary" : "text-muted-foreground group-hover:text-sidebar-foreground"
           )}
         />
         {!collapsed && (
           <>
-            <span className="flex-1 truncate">{item.title}</span>
+            <span className="relative flex-1 truncate">{item.title}</span>
             {badgeValue && (
               <Badge
-                variant={isActive ? "secondary" : "destructive"}
-                className={cn(
-                  "h-5 min-w-5 px-1.5 text-[11px]",
-                  isActive &&
-                    "bg-sidebar-primary-foreground/15 text-sidebar-primary-foreground"
-                )}
+                variant="secondary"
+                className="relative h-5 min-w-5 bg-destructive/10 px-1.5 font-mono text-[10px] text-destructive"
               >
                 {badgeValue}
               </Badge>
@@ -158,7 +163,7 @@ function SidebarNavLinks({ collapsed = false, onNavigate }) {
             >
               <CollapsibleTrigger
                 className={cn(
-                  "flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 text-[11px] font-semibold tracking-wider uppercase transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                  "flex w-full cursor-pointer items-center justify-between rounded-md px-2.5 py-1.5 font-mono text-[10px] tracking-[0.22em] uppercase transition-colors hover:text-sidebar-foreground",
                   hasActiveChild
                     ? "text-sidebar-foreground"
                     : "text-muted-foreground"
@@ -235,7 +240,7 @@ export function SidebarContent({ collapsed = false, onNavigate }) {
       {/* Brand header */}
       <div
         className={cn(
-          "flex h-16 shrink-0 items-center gap-3 border-b border-sidebar-border px-4",
+          "flex h-14 shrink-0 items-center gap-3 border-b border-sidebar-border px-5",
           collapsed && "justify-center px-2"
         )}
       >
@@ -244,16 +249,17 @@ export function SidebarContent({ collapsed = false, onNavigate }) {
           onClick={onNavigate}
           className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground shadow-xs">
-            <Landmark className="size-4.5" />
-          </div>
-          {!collapsed && (
+          {collapsed ? (
+            <span className="font-display text-2xl leading-none">
+              s<span className="text-primary">.</span>
+            </span>
+          ) : (
             <div className="flex flex-col">
-              <span className="text-sm leading-none font-semibold tracking-tight">
-                SITAM FinTech
+              <span className="font-display text-[26px] leading-none tracking-tight">
+                satim<span className="text-primary">.</span>
               </span>
-              <span className="mt-1 text-[11px] leading-none text-muted-foreground">
-                Volume Forecast Suite
+              <span className="mt-1 font-mono text-[9.5px] leading-none tracking-[0.22em] text-muted-foreground uppercase">
+                Volume forecast
               </span>
             </div>
           )}
@@ -273,7 +279,7 @@ export function SidebarContent({ collapsed = false, onNavigate }) {
       <div className={cn("p-3", collapsed && "flex justify-center p-2")}>
         <div
           className={cn(
-            "flex items-center gap-2.5 rounded-lg border border-sidebar-border bg-background/60 p-2.5",
+            "flex items-center gap-2.5 rounded-lg border border-sidebar-border bg-card p-2.5 shadow-card",
             collapsed && "p-2"
           )}
           title={
@@ -282,8 +288,8 @@ export function SidebarContent({ collapsed = false, onNavigate }) {
               : undefined
           }
         >
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-accent text-sidebar-accent-foreground">
-            <RoleIcon className="size-4" />
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+            <RoleIcon className="size-4" strokeWidth={1.75} />
           </div>
           {!collapsed && (
             <div className="min-w-0 flex-1">
@@ -305,8 +311,8 @@ export function Sidebar({ collapsed = false }) {
   return (
     <aside
       className={cn(
-        "hidden border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-in-out md:flex md:shrink-0 md:flex-col",
-        collapsed ? "md:w-[70px]" : "md:w-64"
+        "sticky top-0 hidden h-screen border-r border-sidebar-border bg-sidebar transition-[width] duration-200 ease-in-out md:flex md:shrink-0 md:flex-col",
+        collapsed ? "md:w-[70px]" : "md:w-[260px]"
       )}
     >
       <SidebarContent collapsed={collapsed} />

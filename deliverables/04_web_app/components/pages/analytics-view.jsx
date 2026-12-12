@@ -24,13 +24,13 @@ export function AnalyticsView() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-2xl font-semibold tracking-tight">Analytics</h2>
+            <h1 className="font-display text-[38px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[42px]">Analytics</h1>
             <Badge variant="secondary">{roleConfig.scope}</Badge>
             <Badge
               variant={isForecastMode ? "default" : "outline"}
               className={
                 isForecastMode
-                  ? "bg-orange-500 text-white hover:bg-orange-500"
+                  ? "bg-primary/10 text-primary ring-1 ring-primary/20 hover:bg-primary/10"
                   : undefined
               }
             >
@@ -49,7 +49,7 @@ export function AnalyticsView() {
           onClick={toggleForecastMode}
           className={
             !isForecastMode
-              ? "gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700"
+              ? "gap-1.5 bg-primary text-primary-foreground shadow-glow transition-[filter] hover:brightness-110"
               : "gap-1.5"
           }
         >

@@ -231,9 +231,9 @@ export function AdminUsersView() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-2xl font-semibold tracking-tight">
+            <h1 className="font-display text-[38px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[42px]">
               User Management
-            </h2>
+            </h1>
             <Badge variant="secondary">{roleConfig.institution}</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -435,7 +435,7 @@ export function AdminUsersView() {
                             variant={isBanned ? "destructive" : "secondary"}
                             className={
                               !isBanned
-                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                ? "border-success/30 bg-success/10 text-success"
                                 : undefined
                             }
                           >
@@ -461,7 +461,7 @@ export function AdminUsersView() {
                                 onClick={() => handleBanUser(user)}
                                 className="cursor-pointer"
                               >
-                                <Ban className="size-3.5 text-orange-600" />
+                                <Ban className="size-3.5 text-warning" />
                                 <span>Ban User</span>
                               </DropdownMenuItem>
                               <DropdownMenuItem
@@ -469,7 +469,7 @@ export function AdminUsersView() {
                                 onClick={() => handleUnbanUser(user)}
                                 className="cursor-pointer"
                               >
-                                <CheckCircle2 className="size-3.5 text-emerald-600" />
+                                <CheckCircle2 className="size-3.5 text-success" />
                                 <span>Unban User</span>
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />

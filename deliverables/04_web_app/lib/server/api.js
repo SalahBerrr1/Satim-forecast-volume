@@ -56,13 +56,20 @@ export function mapCalendar(r) {
   }
 }
 
+const ALERT_TITLE = {
+  "capacity watch": "Capacity watch",
+  "unexpected drop": "Unexpected drop — possible outage",
+  "unexpected surge": "Unexpected surge",
+}
+
 export function mapAlert(r) {
   return {
-    id: String(r.alert_id), title: r.alert_type === "capacity watch" ? "Capacity watch" : "Expected volume peak",
+    id: String(r.alert_id), title: ALERT_TITLE[r.alert_type] || "Expected volume peak",
     alert_type: r.alert_type, severity: r.priority, message: r.message, reason: r.reason, suggested_action: r.suggested_action,
     bank_id: r.bank_id, bank_name: r.bank_name ?? null, channel: r.channel, horizon_h: r.horizon_h, peak_hour: r.peak_hour,
     forecast_p50: r.forecast_p50 != null ? Number(r.forecast_p50) : null, forecast_p90: r.forecast_p90 != null ? Number(r.forecast_p90) : null,
     normal_level: r.normal_level != null ? Number(r.normal_level) : null, peak_probability: r.peak_probability != null ? Number(r.peak_probability) : null,
+    incident_scope: r.incident_scope ?? null, incident_end: r.incident_end ?? null,
     created_at: r.created_at, status: r.status, is_acknowledged: r.status === "acknowledged",
     acknowledged_by: r.acknowledged_by, acknowledged_at: r.acknowledged_at,
   }

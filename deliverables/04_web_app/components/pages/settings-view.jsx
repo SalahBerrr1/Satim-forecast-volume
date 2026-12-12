@@ -37,7 +37,7 @@ export function SettingsView() {
     <div className="flex flex-col gap-6">
       <div>
         <div className="flex items-center gap-2">
-          <h2 className="text-2xl font-semibold tracking-tight">Settings</h2>
+          <h1 className="font-display text-[38px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[42px]">Settings</h1>
           <Badge variant="secondary">{roleConfig.label}</Badge>
         </div>
         <p className="mt-1 text-sm text-muted-foreground">

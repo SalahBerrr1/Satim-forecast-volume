@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { usePathname } from "next/navigation"
+import { motion } from "motion/react"
 import { Sidebar, SidebarContent } from "@/components/layout/sidebar"
 import { Topbar } from "@/components/layout/topbar"
 import { AiAssistantSheet } from "@/components/dashboard/ai-assistant-sheet"
@@ -22,7 +23,7 @@ function DashboardShell({ children }) {
   }
 
   return (
-    <div className="flex min-h-screen w-full bg-muted/30 text-foreground">
+    <div className="ui-ambient relative flex min-h-screen w-full text-foreground">
       {/* Persistent Desktop Sidebar */}
       <Sidebar collapsed={sidebarCollapsed} />
 
@@ -53,7 +54,15 @@ function DashboardShell({ children }) {
         />
 
         <main className="flex-1 px-4 py-6 md:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-7xl">{children}</div>
+          <motion.div
+            key={pathname}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.38, ease: [0.22, 1, 0.36, 1] }}
+            className="mx-auto w-full max-w-7xl"
+          >
+            {children}
+          </motion.div>
         </main>
       </div>
 
@@ -67,7 +76,7 @@ export function DashboardLayout({ children }) {
   return (
     <React.Suspense
       fallback={
-        <div className="min-h-screen w-full bg-muted/30 text-foreground">
+        <div className="min-h-screen w-full text-foreground">
           {children}
         </div>
       }

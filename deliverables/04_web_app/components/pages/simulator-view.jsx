@@ -12,6 +12,7 @@ import { useFintechStore } from "@/store/use-fintech-store"
 import { normalizeForecastData } from "@/lib/api-mappers"
 import { CapacityWatchCard } from "@/components/dashboard/capacity-watch-card"
 import { HistoricalForecastChart } from "@/components/charts/historical-forecast-chart"
+import { WhatIfChatBox } from "@/components/simulator/whatif-chat-box"
 import {
   Card,
   CardContent,
@@ -112,15 +113,15 @@ export function SimulatorView() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-2xl font-semibold tracking-tight">
+            <h1 className="font-display text-[38px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[42px]">
               What-If Simulator
-            </h2>
+            </h1>
             <Badge variant="secondary">{roleConfig.scope}</Badge>
             <Badge
               variant={isForecastMode ? "default" : "outline"}
               className={
                 isForecastMode
-                  ? "bg-orange-500 text-white hover:bg-orange-500"
+                  ? "bg-primary/10 text-primary ring-1 ring-primary/20 hover:bg-primary/10"
                   : undefined
               }
             >
@@ -139,7 +140,7 @@ export function SimulatorView() {
           onClick={() => setForecastMode(!isForecastMode)}
           className={
             !isForecastMode
-              ? "gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700"
+              ? "gap-1.5 bg-primary text-primary-foreground shadow-glow transition-[filter] hover:brightness-110"
               : "gap-1.5"
           }
         >
@@ -157,13 +158,16 @@ export function SimulatorView() {
         </Button>
       </div>
 
+      {/* Natural-language What-If Chat */}
+      <WhatIfChatBox />
+
       {/* Simulator Controls & Synthetic System Health */}
       <div className="grid gap-6 lg:grid-cols-2">
         <Card className="flex flex-col justify-between">
           <CardHeader className="pb-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-warning/10 text-warning">
                   <SlidersHorizontal className="size-4" />
                 </div>
                 <div>
@@ -197,7 +201,7 @@ export function SimulatorView() {
               <div className="flex items-center justify-between gap-2 text-xs">
                 <span className="font-medium text-foreground">
                   Simulate Traffic Spike:{" "}
-                  <strong className="font-mono text-orange-600 dark:text-orange-400">
+                  <strong className="font-mono text-warning">
                     +{spikePercent}%
                   </strong>
                 </span>

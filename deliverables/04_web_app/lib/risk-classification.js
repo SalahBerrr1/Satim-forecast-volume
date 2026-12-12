@@ -1,9 +1,9 @@
 /**
  * Standardized Risk Classification based on percentage increase over historical average:
- *   < 20%          -> Low (green)
- *   20% to < 50%   -> Medium (yellow)
- *   50% to < 100%  -> High (orange)
- *   >= 100%        -> Critical (red)
+ *   < 20%          -> Low (success)
+ *   20% to < 50%   -> Medium (warning)
+ *   50% to < 100%  -> High (serious)
+ *   >= 100%        -> Critical (critical)
  */
 export function getRiskLevel(peakVolume, averageVolume) {
   const safePeak = Number(peakVolume) || 0
@@ -14,10 +14,10 @@ export function getRiskLevel(peakVolume, averageVolume) {
     return {
       level: "Low",
       increase,
-      color: "bg-green-500",
-      text: "text-green-500",
+      color: "bg-success",
+      text: "text-success",
       badgeClass:
-        "border-green-500/35 bg-green-500/15 text-green-700 dark:text-green-300",
+        "border-success/30 bg-success/10 text-success",
     }
   }
 
@@ -25,10 +25,10 @@ export function getRiskLevel(peakVolume, averageVolume) {
     return {
       level: "Medium",
       increase,
-      color: "bg-yellow-500",
-      text: "text-yellow-500",
+      color: "bg-warning",
+      text: "text-warning",
       badgeClass:
-        "border-yellow-500/40 bg-yellow-500/15 text-yellow-800 dark:text-yellow-300",
+        "border-warning/35 bg-warning/10 text-warning",
     }
   }
 
@@ -36,19 +36,19 @@ export function getRiskLevel(peakVolume, averageVolume) {
     return {
       level: "High",
       increase,
-      color: "bg-orange-500",
-      text: "text-orange-500",
+      color: "bg-serious",
+      text: "text-serious",
       badgeClass:
-        "border-orange-500/40 bg-orange-500/15 text-orange-800 dark:text-orange-300",
+        "border-serious/35 bg-serious/10 text-serious",
     }
   }
 
   return {
     level: "Critical",
     increase,
-    color: "bg-red-500",
-    text: "text-red-500",
+    color: "bg-destructive",
+    text: "text-destructive",
     badgeClass:
-      "animate-pulse border-red-500/60 bg-red-500 text-white hover:bg-red-500",
+      "border-destructive/60 bg-destructive text-white hover:bg-destructive",
   }
 }

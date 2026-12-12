@@ -71,9 +71,9 @@ function calculateConfidenceFromForecast(forecastPoints) {
       label: "High Confidence",
       percent: 85,
       badgeClass:
-        "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-      barClass: "bg-emerald-500",
-      textClass: "text-emerald-700 dark:text-emerald-300",
+        "border-success/35 bg-success/15 text-success",
+      barClass: "bg-success",
+      textClass: "text-success",
     }
   }
 
@@ -89,9 +89,9 @@ function calculateConfidenceFromForecast(forecastPoints) {
       label: "High Confidence",
       percent,
       badgeClass:
-        "border-emerald-500/35 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-      barClass: "bg-emerald-500",
-      textClass: "text-emerald-700 dark:text-emerald-300",
+        "border-success/35 bg-success/15 text-success",
+      barClass: "bg-success",
+      textClass: "text-success",
     }
   }
 
@@ -100,9 +100,9 @@ function calculateConfidenceFromForecast(forecastPoints) {
       label: "Medium Confidence",
       percent,
       badgeClass:
-        "border-yellow-500/40 bg-yellow-500/15 text-yellow-800 dark:text-yellow-300",
-      barClass: "bg-yellow-500",
-      textClass: "text-yellow-700 dark:text-yellow-300",
+        "border-warning/40 bg-warning/15 text-warning",
+      barClass: "bg-warning",
+      textClass: "text-warning",
     }
   }
 
@@ -266,7 +266,7 @@ export function AiCopilotBanner({
           <div className="rounded-lg border bg-card/80 p-4 shadow-2xs">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>Predicted Peak</span>
-              <TrendingUp className="size-3.5 text-orange-500" />
+              <TrendingUp className="size-3.5 text-warning" />
             </div>
             <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-foreground">
               {numberFormatter.format(peakVolume)} tx
@@ -276,8 +276,8 @@ export function AiCopilotBanner({
                 className={cn(
                   "text-xs font-semibold",
                   pctVsAverage > 0
-                    ? "text-red-600 dark:text-red-400"
-                    : "text-emerald-600 dark:text-emerald-400"
+                    ? "text-destructive"
+                    : "text-success"
                 )}
               >
                 {formattedPct} vs Average
@@ -295,7 +295,7 @@ export function AiCopilotBanner({
           <div className="rounded-lg border bg-card/80 p-4 shadow-2xs">
             <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
               <span>Historical Average</span>
-              <Activity className="size-3.5 text-blue-500" />
+              <Activity className="size-3.5 text-info" />
             </div>
             <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-foreground">
               {numberFormatter.format(averageVolume)} tx
@@ -362,16 +362,16 @@ export function AiCopilotBanner({
           className={cn(
             "flex w-full items-start gap-3 rounded-lg border px-4 py-3.5",
             isWarning
-              ? "border-orange-500/45 bg-orange-500/10 dark:border-orange-400/40 dark:bg-orange-500/15"
-              : "border-emerald-500/40 bg-emerald-500/10 dark:border-emerald-400/35 dark:bg-emerald-500/15"
+              ? "border-warning/45 bg-warning/10"
+              : "border-success/40 bg-success/10"
           )}
         >
           <div
             className={cn(
               "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md",
               isWarning
-                ? "bg-orange-500/20 text-orange-700 dark:text-orange-300"
-                : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                ? "bg-warning/20 text-warning"
+                : "bg-success/20 text-success"
             )}
           >
             {isWarning ? (
@@ -385,8 +385,8 @@ export function AiCopilotBanner({
               className={cn(
                 "text-base font-bold tracking-tight",
                 isWarning
-                  ? "text-orange-900 dark:text-orange-200"
-                  : "text-emerald-900 dark:text-emerald-200"
+                  ? "text-warning"
+                  : "text-success"
               )}
             >
               {headline}

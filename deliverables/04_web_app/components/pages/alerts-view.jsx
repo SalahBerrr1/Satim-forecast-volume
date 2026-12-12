@@ -12,12 +12,18 @@ import {
   Filter,
   Search,
   X,
+  TrendingDown,
+  Zap,
+  Globe,
+  Layers,
+  Server,
 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useRole } from "@/components/providers/role-provider"
 import { useFintechStore } from "@/store/use-fintech-store"
 import { normalizeAlertsList } from "@/lib/api-mappers"
+import { OutageImpactSheet } from "@/components/alerts/outage-impact-sheet"
 import {
   Card,
   CardContent,
@@ -39,17 +45,17 @@ import {
 const SEVERITY_STYLES = {
   High: {
     icon: OctagonAlert,
-    cardBorder: "border-2 border-red-500 ring-0 dark:border-red-500/85",
-    iconWrap: "bg-red-500/10 text-red-600 dark:text-red-400",
+    cardBorder: "border border-destructive/40 ring-0",
+    iconWrap: "bg-destructive/10 text-destructive",
     badgeClass:
-      "bg-red-500/10 text-red-700 border-red-500/30 dark:text-red-300",
+      "bg-destructive/10 text-destructive border-destructive/30",
   },
   Medium: {
     icon: AlertTriangle,
-    cardBorder: "border-2 border-yellow-500 ring-0 dark:border-yellow-500/85",
-    iconWrap: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400",
+    cardBorder: "border border-warning/45 ring-0",
+    iconWrap: "bg-warning/15 text-warning",
     badgeClass:
-      "bg-yellow-500/15 text-yellow-800 border-yellow-500/35 dark:text-yellow-300",
+      "bg-warning/15 text-warning border-warning/35",
   },
   Low: {
     icon: Info,
@@ -60,6 +66,13 @@ const SEVERITY_STYLES = {
 }
 
 const SEVERITY_FILTERS = ["All", "High", "Medium", "Low"]
+
+const SCOPE_META = {
+  "Network-wide": { icon: Globe, label: "Network-wide" },
+  "One bank": { icon: Building2, label: "One bank" },
+  "One channel": { icon: Layers, label: "One channel" },
+  "One bank, one channel": { icon: Server, label: "One bank, one channel" },
+}
 
 
 export function AlertsView() {
@@ -81,6 +94,7 @@ export function AlertsView() {
   const [searchQuery, setSearchQuery] = React.useState("")
   const [filtersOpen, setFiltersOpen] = React.useState(false)
   const [reloadKey, setReloadKey] = React.useState(0)
+  const [impactAlert, setImpactAlert] = React.useState(null)
 
   React.useEffect(() => {
     const controller = new AbortController()
@@ -300,7 +314,7 @@ export function AlertsView() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-2xl font-semibold tracking-tight">Alerts</h2>
+            <h1 className="font-display text-[38px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[42px]">Alerts</h1>
             {isLoading ? (
               <Skeleton className="h-5 w-16 rounded-full" />
             ) : (
@@ -372,7 +386,7 @@ export function AlertsView() {
 
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-red-500" />
+              <span className="size-2 rounded-full bg-destructive" />
               High open:{" "}
               {isLoading ? (
                 <Skeleton className="inline-block h-3.5 w-4" />
@@ -381,7 +395,7 @@ export function AlertsView() {
               )}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-yellow-500" />
+              <span className="size-2 rounded-full bg-warning" />
               Medium open:{" "}
               {isLoading ? (
                 <Skeleton className="inline-block h-3.5 w-4" />
@@ -527,7 +541,7 @@ export function AlertsView() {
             {activeAlerts.length === 0 ? (
               <Card className="border-dashed">
                 <CardContent className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
-                  <CheckCircle2 className="size-4 text-emerald-600" />
+                  <CheckCircle2 className="size-4 text-success" />
                   All matching alerts have been acknowledged.
                 </CardContent>
               </Card>
@@ -542,7 +556,7 @@ export function AlertsView() {
                     <Card
                       key={alert.id}
                       className={cn(
-                        "border-2 border-red-500 ring-0 transition-opacity dark:border-red-500/85"
+                        "border border-destructive/40 ring-0 transition-opacity"
                       )}
                     >
                       <CardHeader className="pb-3">
@@ -568,6 +582,33 @@ export function AlertsView() {
                               >
                                 {alert.severity} Severity
                               </Badge>
+                              {alert.alertType === "unexpected drop" && (
+                                <Badge
+                                  variant="outline"
+                                  className="gap-1 border-destructive/40 bg-destructive/10 text-destructive"
+                                >
+                                  <TrendingDown className="size-3" />
+                                  Unexpected drop — possible outage
+                                </Badge>
+                              )}
+                              {alert.alertType === "unexpected surge" && (
+                                <Badge
+                                  variant="outline"
+                                  className="gap-1 border-serious/40 bg-serious/10 text-serious"
+                                >
+                                  <Zap className="size-3" />
+                                  Unexpected surge
+                                </Badge>
+                              )}
+                              {alert.incidentScope && SCOPE_META[alert.incidentScope] && (() => {
+                                const ScopeIcon = SCOPE_META[alert.incidentScope].icon
+                                return (
+                                  <Badge variant="outline" className="gap-1 text-foreground">
+                                    <ScopeIcon className="size-3" />
+                                    {SCOPE_META[alert.incidentScope].label}
+                                  </Badge>
+                                )
+                              })()}
                             </div>
                             <CardTitle className="text-base leading-snug">
                               {alert.title}
@@ -582,6 +623,19 @@ export function AlertsView() {
                             {alert.detail}
                           </CardDescription>
                         )}
+                        {(alert.alertType === "unexpected drop" || alert.alertType === "unexpected surge") &&
+                          alert.forecastP50 != null &&
+                          alert.normalLevel != null && (
+                            <div className="space-y-1.5 rounded-md border bg-muted/30 px-2.5 py-2 text-xs text-foreground">
+                              {alert.reason && (
+                                <p className="font-medium leading-snug text-foreground">{alert.reason}</p>
+                              )}
+                              <p className="font-mono text-muted-foreground tabular-nums">
+                                Expected {Math.round(alert.forecastP50).toLocaleString("en-US")} tx/h vs Actual{" "}
+                                {Math.round(alert.normalLevel).toLocaleString("en-US")} tx/h
+                              </p>
+                            </div>
+                          )}
 
                         {(alert.institution ||
                           alert.channel ||
@@ -610,7 +664,7 @@ export function AlertsView() {
                             {alert.isReminder && (
                               <Badge
                                 variant="outline"
-                                className="border-orange-500/40 bg-orange-500/15 text-[10px] font-semibold text-orange-700 dark:text-orange-300"
+                                className="border-warning/40 bg-warning/15 text-[10px] font-semibold text-warning"
                               >
                                 Escalation Reminder
                               </Badge>
@@ -620,9 +674,21 @@ export function AlertsView() {
                       </CardContent>
 
                       <CardFooter className="mt-auto justify-between gap-2">
-                        <span className="text-xs font-medium text-red-600 dark:text-red-400">
-                          Action required
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-medium text-destructive">
+                            Action required
+                          </span>
+                          {alert.alertType === "unexpected drop" && (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              onClick={() => setImpactAlert(alert)}
+                            >
+                              View impact
+                            </Button>
+                          )}
+                        </div>
                         <Button
                           size="sm"
                           variant="default"
@@ -662,7 +728,7 @@ export function AlertsView() {
                     >
                       <CardHeader className="pb-3">
                         <div className="flex items-start gap-3">
-                          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                          <div className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success">
                             <CheckCircle2 className="size-4" />
                           </div>
                           <div className="min-w-0 flex-1 space-y-1">
@@ -679,7 +745,7 @@ export function AlertsView() {
                                 {alert.severity} Severity
                               </Badge>
                               <Badge variant="outline" className="gap-1">
-                                <CheckCircle2 className="size-3 text-emerald-600" />
+                                <CheckCircle2 className="size-3 text-success" />
                                 Acknowledged
                               </Badge>
                             </div>
@@ -696,6 +762,19 @@ export function AlertsView() {
                             {alert.detail}
                           </CardDescription>
                         )}
+                        {(alert.alertType === "unexpected drop" || alert.alertType === "unexpected surge") &&
+                          alert.forecastP50 != null &&
+                          alert.normalLevel != null && (
+                            <div className="space-y-1.5 rounded-md border bg-muted/30 px-2.5 py-2 text-xs text-foreground">
+                              {alert.reason && (
+                                <p className="font-medium leading-snug text-foreground">{alert.reason}</p>
+                              )}
+                              <p className="font-mono text-muted-foreground tabular-nums">
+                                Expected {Math.round(alert.forecastP50).toLocaleString("en-US")} tx/h vs Actual{" "}
+                                {Math.round(alert.normalLevel).toLocaleString("en-US")} tx/h
+                              </p>
+                            </div>
+                          )}
 
                         {(alert.institution ||
                           alert.channel ||
@@ -724,7 +803,7 @@ export function AlertsView() {
                             {alert.isReminder && (
                               <Badge
                                 variant="outline"
-                                className="border-orange-500/40 bg-orange-500/15 text-[10px] font-semibold text-orange-700 dark:text-orange-300"
+                                className="border-warning/40 bg-warning/15 text-[10px] font-semibold text-warning"
                               >
                                 Escalation Reminder
                               </Badge>
@@ -734,10 +813,22 @@ export function AlertsView() {
                       </CardContent>
 
                       <CardFooter className="mt-auto justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                          <CheckCircle2 className="size-3.5 text-emerald-600" />
-                          Reviewed by operations
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <CheckCircle2 className="size-3.5 text-success" />
+                            Reviewed by operations
+                          </span>
+                          {alert.alertType === "unexpected drop" && (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              onClick={() => setImpactAlert(alert)}
+                            >
+                              View impact
+                            </Button>
+                          )}
+                        </div>
                         <Button size="sm" variant="outline" disabled>
                           Acknowledged
                         </Button>
@@ -750,6 +841,14 @@ export function AlertsView() {
           )}
         </div>
       )}
+
+      <OutageImpactSheet
+        alert={impactAlert}
+        open={Boolean(impactAlert)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setImpactAlert(null)
+        }}
+      />
     </div>
   )
 }

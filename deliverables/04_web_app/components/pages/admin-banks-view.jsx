@@ -14,7 +14,9 @@ import {
   Loader2,
 } from "lucide-react"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
 import { useRole } from "@/components/providers/role-provider"
+import { TRUST_BADGE_STYLE } from "@/components/dashboard/trust-score-card"
 import {
   Card,
   CardContent,
@@ -69,6 +71,7 @@ export function AdminBanksView() {
   const isCentralAdmin = role === "Central Admin"
 
   const [banks, setBanks] = React.useState([])
+  const [trustByBank, setTrustByBank] = React.useState({})
   const [isLoading, setIsLoading] = React.useState(true)
   const [searchQuery, setSearchQuery] = React.useState("")
   const [dialogOpen, setDialogOpen] = React.useState(false)
@@ -84,10 +87,19 @@ export function AdminBanksView() {
 
     async function loadBanks() {
       try {
-        const res = await fetch("/api/banks", { cache: "no-store" })
-        const data = res.ok ? await res.json() : []
+        const [banksRes, trustRes] = await Promise.all([
+          fetch("/api/banks", { cache: "no-store" }),
+          fetch("/api/trust", { cache: "no-store" }),
+        ])
+        const data = banksRes.ok ? await banksRes.json() : []
+        const trustData = trustRes.ok ? await trustRes.json() : null
         if (!isMounted) return
         setBanks(Array.isArray(data) ? data.map(normalizeBank).filter(Boolean) : [])
+        const map = {}
+        for (const item of trustData?.banks || []) {
+          map[item.bank_id] = item
+        }
+        setTrustByBank(map)
       } catch {
         if (isMounted) setBanks([])
       } finally {
@@ -171,9 +183,9 @@ export function AdminBanksView() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-2xl font-semibold tracking-tight">
+            <h1 className="font-display text-[38px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[42px]">
               Bank Management
-            </h2>
+            </h1>
             <Badge variant="secondary">Central Admin</Badge>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -224,6 +236,7 @@ export function AdminBanksView() {
                 <TableRow>
                   <TableHead className="pl-4">Bank Name</TableHead>
                   <TableHead>Bank Admin Email</TableHead>
+                  <TableHead>Forecast Trust (7d)</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="pr-4 text-right">Actions</TableHead>
                 </TableRow>
@@ -239,6 +252,9 @@ export function AdminBanksView() {
                         <Skeleton className="h-4 w-44" />
                       </TableCell>
                       <TableCell>
+                        <Skeleton className="h-5 w-32" />
+                      </TableCell>
+                      <TableCell>
                         <Skeleton className="h-5 w-20 rounded-full" />
                       </TableCell>
                       <TableCell className="pr-4 text-right">
@@ -249,7 +265,7 @@ export function AdminBanksView() {
                 ) : filteredBanks.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={4}
+                      colSpan={5}
                       className="h-24 text-center text-muted-foreground"
                     >
                       No banks match your search.
@@ -272,11 +288,39 @@ export function AdminBanksView() {
                           {bank.adminEmail}
                         </TableCell>
                         <TableCell>
+                          {(() => {
+                            const t = trustByBank[bank.id]
+                            if (!t) {
+                              return (
+                                <span className="text-xs text-muted-foreground">
+                                  Unavailable
+                                </span>
+                              )
+                            }
+                            const st = TRUST_BADGE_STYLE[t.label] || TRUST_BADGE_STYLE.Fair
+                            const TIcon = st.icon
+                            return (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Badge
+                                  variant="outline"
+                                  className={cn("gap-1 text-[10px]", st.badgeClass)}
+                                >
+                                  <TIcon className="size-3" />
+                                  {t.label}
+                                </Badge>
+                                <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                                  {Number(t.wape_pct).toFixed(1)}% error · {Math.round(Number(t.coverage_pct))}% range
+                                </span>
+                              </div>
+                            )
+                          })()}
+                        </TableCell>
+                        <TableCell>
                           <Badge
                             variant={isSuspended ? "destructive" : "secondary"}
                             className={
                               !isSuspended
-                                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                ? "border-success/30 bg-success/10 text-success"
                                 : undefined
                             }
                           >
@@ -302,7 +346,7 @@ export function AdminBanksView() {
                                   onClick={() => handleReactivateBank(bank)}
                                   className="cursor-pointer"
                                 >
-                                  <CheckCircle2 className="size-3.5 text-emerald-600" />
+                                  <CheckCircle2 className="size-3.5 text-success" />
                                   <span>Activate Bank</span>
                                 </DropdownMenuItem>
                               ) : (
@@ -310,7 +354,7 @@ export function AdminBanksView() {
                                   onClick={() => handleSuspendBank(bank)}
                                   className="cursor-pointer"
                                 >
-                                  <PauseCircle className="size-3.5 text-orange-600" />
+                                  <PauseCircle className="size-3.5 text-warning" />
                                   <span>Suspend Bank</span>
                                 </DropdownMenuItem>
                               )}

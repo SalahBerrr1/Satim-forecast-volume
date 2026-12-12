@@ -66,6 +66,10 @@ export function normalizeForecastData(payload) {
     forecast: item.volume ?? item.forecast ?? null,
     lower_bound: item.lower_bound ?? null,
     upper_bound: item.upper_bound ?? null,
+    normal: item.normal ?? null,
+    expected_peak: Boolean(item.expected_peak),
+    peak_probability: item.peak_probability ?? null,
+    horizon_h: item.horizon_h ?? null,
   }))
 
   // Bridge the last historical point to the forecast line for visual continuity
@@ -122,6 +126,7 @@ export function normalizeEvent(row) {
 
   return {
     id: String(row.id ?? ""),
+    kind: row.kind ?? null,
     title: row.title || row.name || "Untitled Event",
     category,
     startDate,
@@ -129,6 +134,8 @@ export function normalizeEvent(row) {
     startTime,
     endTime,
     rawStartTime: rawStart ? String(rawStart) : null,
+    rawEndTime: rawEnd ? String(rawEnd) : null,
+    channels: row.channels ?? row.channels_concerned ?? "",
     status,
     impact,
     expectedLift: row.expected_lift ?? row.expectedLift ?? "",
@@ -173,14 +180,22 @@ export function normalizeAlert(row) {
 
   return {
     id: String(row.id ?? ""),
+    alertType: row.alert_type || null,
     severity: ["High", "Medium", "Low"].includes(severity) ? severity : "Low",
     title: titleText,
     detail: detailText,
+    reason: row.reason || null,
     isReminder,
     bankId: row.bank_id ?? row.bankId ?? null,
     institution: row.institution || row.bank_name || null,
     channel: row.channel || row.category || null,
     deviation: row.deviation || null,
+    forecastP50: row.forecast_p50 ?? null,
+    forecastP90: row.forecast_p90 ?? null,
+    normalLevel: row.normal_level ?? null,
+    peakHour: row.peak_hour || null,
+    incidentScope: row.incident_scope || null,
+    incidentEnd: row.incident_end || null,
     timestamp: formatAlertTimestamp(row.timestamp ?? row.created_at),
     acknowledged,
     is_acknowledged: acknowledged,

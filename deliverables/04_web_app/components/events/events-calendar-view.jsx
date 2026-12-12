@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useRole } from "@/components/providers/role-provider"
 import { EventAuditTrail } from "@/components/events/event-audit-trail"
+import { EventImpactReplay } from "@/components/events/event-impact-replay"
 import { Calendar } from "@/components/ui/calendar"
 import {
   Dialog,
@@ -35,10 +36,10 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 
 const CATEGORY_DOT_COLORS = {
-  Commercial: "bg-blue-500",
-  Holiday: "bg-red-500",
-  Sports: "bg-emerald-500",
-  Maintenance: "bg-amber-500",
+  Commercial: "bg-chart-1",
+  Holiday: "bg-chart-2",
+  Sports: "bg-chart-3",
+  Maintenance: "bg-chart-4",
 }
 
 const fullDateFmt = new Intl.DateTimeFormat("en-US", {
@@ -235,7 +236,7 @@ export function EventsCalendarView({
             className,
             "relative flex min-h-14 w-full cursor-pointer flex-col items-center justify-start gap-1 rounded-md px-1 py-1.5 transition-colors outline-none select-none focus-visible:ring-2 focus-visible:ring-ring",
             hasHighImpact &&
-              "bg-red-500/12 text-foreground ring-1 ring-red-500/25 hover:bg-red-500/20 dark:bg-red-500/20 dark:hover:bg-red-500/30",
+              "bg-destructive/12 text-foreground ring-1 ring-destructive/25 hover:bg-destructive/20",
             !hasHighImpact && "hover:bg-accent"
           )}
         >
@@ -249,7 +250,7 @@ export function EventsCalendarView({
                   const isPending =
                     String(evt.status || "").toLowerCase() === "pending"
                   const dotColor =
-                    CATEGORY_DOT_COLORS[evt.category] || "bg-blue-500"
+                    CATEGORY_DOT_COLORS[evt.category] || "bg-info"
 
                   return (
                     <button
@@ -350,29 +351,29 @@ export function EventsCalendarView({
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-muted-foreground">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-blue-500" />
+                <span className="size-2 rounded-full bg-info" />
                 Commercial
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-red-500" />
+                <span className="size-2 rounded-full bg-destructive" />
                 Holiday
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-emerald-500" />
+                <span className="size-2 rounded-full bg-success" />
                 Sports
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-2 rounded-full bg-amber-500" />
+                <span className="size-2 rounded-full bg-warning" />
                 Maintenance
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="size-2 animate-pulse rounded-full bg-blue-500 opacity-65 ring-1 ring-foreground/40" />
+                <span className="size-2 animate-pulse rounded-full bg-info opacity-65 ring-1 ring-foreground/40" />
                 Pending Review
               </span>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 text-red-600 dark:text-red-400">
-              <span className="size-3 rounded-xs bg-red-500/15 ring-1 ring-red-500/35" />
+            <span className="inline-flex items-center gap-1.5 text-destructive">
+              <span className="size-3 rounded-xs bg-destructive/15 ring-1 ring-destructive/35" />
               High-Impact Risk Period
             </span>
           </div>
@@ -386,7 +387,7 @@ export function EventsCalendarView({
           if (!open) setSelectedEventId(null)
         }}
       >
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
           {selectedEvent && (
             <>
               <DialogHeader>
@@ -400,7 +401,7 @@ export function EventsCalendarView({
                   {selectedEvent.impact === "High" && (
                     <Badge
                       variant="outline"
-                      className="gap-1 border-red-500/30 bg-red-500/10 text-[11px] text-red-700 dark:text-red-300"
+                      className="gap-1 border-destructive/30 bg-destructive/10 text-[11px] text-destructive"
                     >
                       <AlertTriangle className="size-3" />
                       Risk Period
@@ -429,7 +430,7 @@ export function EventsCalendarView({
                       className={cn(
                         "size-2 rounded-full",
                         CATEGORY_DOT_COLORS[selectedEvent.category] ||
-                          "bg-blue-500"
+                          "bg-info"
                       )}
                     />
                     {selectedEvent.category}
@@ -472,6 +473,8 @@ export function EventsCalendarView({
                 </div>
               </div>
 
+              <EventImpactReplay key={`replay-${selectedEvent.id}`} event={selectedEvent} />
+
               <EventAuditTrail key={selectedEvent.id} eventId={selectedEvent.id} />
 
               <DialogFooter className="mt-2 flex-col gap-2 sm:flex-row sm:justify-between">
@@ -492,7 +495,7 @@ export function EventsCalendarView({
                     <Button
                       type="button"
                       size="sm"
-                      className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-700"
+                      className="gap-1.5 bg-success text-white hover:bg-success"
                       onClick={() =>
                         handleDecisionClick(selectedEvent, "Approved")
                       }

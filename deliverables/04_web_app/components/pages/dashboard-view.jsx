@@ -32,6 +32,10 @@ import { BankVolumeBarChart } from "@/components/charts/bank-volume-bar-chart"
 import { AlertsTriggeredAreaChart } from "@/components/charts/alerts-triggered-area-chart"
 import { HistoricalHourlyHeatmap } from "@/components/charts/historical-hourly-heatmap"
 import { AiCopilotBanner } from "@/components/dashboard/ai-copilot-banner"
+import { CapacityCountdownCard } from "@/components/dashboard/capacity-watch-card"
+import { TrustScoreCard } from "@/components/dashboard/trust-score-card"
+import { AnimatedNumber } from "@/components/brand/animated-number"
+import { Eyebrow } from "@/components/brand/motion-text"
 import {
   Card,
   CardContent,
@@ -82,6 +86,10 @@ export function DashboardView() {
   const setForecastMode = useFintechStore((state) => state.setForecastMode)
 
   const [forecastData, setForecastData] = React.useState([])
+  const [forecastMeta, setForecastMeta] = React.useState({
+    bankId: null,
+    channel: "MOBILE",
+  })
   const [isForecastLoading, setIsForecastLoading] = React.useState(true)
   const [isComputingForecast, setIsComputingForecast] = React.useState(false)
   const [forecastError, setForecastError] = React.useState(null)
@@ -474,6 +482,10 @@ export function DashboardView() {
         }
         const payload = await res.json()
         if (!isMounted) return
+        setForecastMeta({
+          bankId: payload?.bank_id ?? null,
+          channel: payload?.channel ?? "MOBILE",
+        })
         setForecastData(normalizeForecastData(payload))
       } catch (err) {
         if (!isMounted) return
@@ -670,16 +682,17 @@ export function DashboardView() {
       {/* Header Banner */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
+          <Eyebrow className="mb-3">Forecast · {roleConfig.institution}</Eyebrow>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-2xl font-semibold tracking-tight">
-              Volume Forecast Overview
-            </h2>
+            <h1 className="font-display text-[38px] leading-[1.05] font-normal tracking-[-0.015em] sm:text-[42px]">
+              Volume forecast <span className="text-primary italic">overview</span>
+            </h1>
             <Badge variant="secondary">{roleConfig.label}</Badge>
             <Badge
               variant={isForecastMode ? "default" : "outline"}
               className={
                 isForecastMode
-                  ? "bg-orange-500 text-white hover:bg-orange-500"
+                  ? "bg-primary/10 text-primary ring-1 ring-primary/20 hover:bg-primary/10"
                   : undefined
               }
             >
@@ -770,7 +783,7 @@ export function DashboardView() {
               size="sm"
               disabled={isComputingForecast}
               onClick={handleGenerateForecast}
-              className="gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md transition-all hover:from-blue-700 hover:to-indigo-700 hover:shadow-lg"
+              className="gap-1.5 bg-primary text-primary-foreground shadow-glow transition-[filter] hover:brightness-110"
             >
               {isComputingForecast ? (
                 <>
@@ -791,14 +804,14 @@ export function DashboardView() {
       {/* KPI Cards */}
       <div
         id="pdf-kpis"
-        className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4"
+        className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${isForecastMode ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
       >
-        <Card>
+        <Card className="ui-lift">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+            <CardTitle className="font-mono text-[11px] font-normal tracking-[0.2em] text-muted-foreground uppercase">
               Current Volume
             </CardTitle>
-            <div className="flex size-8 items-center justify-center rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <div className="flex size-8 items-center justify-center rounded-md bg-info/10 text-info">
               <Activity className="size-4" />
             </div>
           </CardHeader>
@@ -811,9 +824,9 @@ export function DashboardView() {
             ) : (
               <>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold tracking-tight">
+                  <span className="text-[28px] leading-none font-semibold tracking-tight tabular-nums">
                     {latestHistorical
-                      ? numberFormatter.format(latestHistorical.historical)
+                      ? <AnimatedNumber value={latestHistorical.historical} format={(v) => numberFormatter.format(Math.round(v))} />
                       : "—"}
                   </span>
                   {latestHistorical && (
@@ -833,12 +846,12 @@ export function DashboardView() {
         </Card>
 
         {isForecastMode && (
-          <Card>
+          <Card className="ui-lift">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
+              <CardTitle className="font-mono text-[11px] font-normal tracking-[0.2em] text-muted-foreground uppercase">
                 Next Expected Peak
               </CardTitle>
-              <div className="flex size-8 items-center justify-center rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400">
+              <div className="flex size-8 items-center justify-center rounded-md bg-warning/10 text-warning">
                 <TrendingUp className="size-4" />
               </div>
             </CardHeader>
@@ -851,8 +864,8 @@ export function DashboardView() {
               ) : (
                 <>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold tracking-tight">
-                      {nextPeak ? numberFormatter.format(nextPeak.forecast) : "—"}
+                    <span className="text-[28px] leading-none font-semibold tracking-tight tabular-nums">
+                      {nextPeak ? <AnimatedNumber value={nextPeak.forecast} format={(v) => numberFormatter.format(Math.round(v))} /> : "—"}
                     </span>
                     {nextPeak && (
                       <Badge variant="outline" className="text-[11px]">
@@ -871,9 +884,9 @@ export function DashboardView() {
           </Card>
         )}
 
-        <Card>
+        <Card className="ui-lift">
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+            <CardTitle className="font-mono text-[11px] font-normal tracking-[0.2em] text-muted-foreground uppercase">
               Active Alerts
             </CardTitle>
             <div className="flex size-8 items-center justify-center rounded-md bg-destructive/10 text-destructive">
@@ -892,8 +905,8 @@ export function DashboardView() {
               <>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-baseline gap-2">
-                    <span className="text-2xl font-bold tracking-tight">
-                      {openAlerts.length}
+                    <span className="text-[28px] leading-none font-semibold tracking-tight tabular-nums">
+                      <AnimatedNumber value={openAlerts.length} />
                     </span>
                     <Badge
                       variant={
@@ -920,31 +933,31 @@ export function DashboardView() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="ui-featured ui-lift border-transparent" data-featured>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
+            <CardTitle className="font-mono text-[11px] font-normal tracking-[0.2em] text-white/75 uppercase">
               Total Forecasted Volume
             </CardTitle>
-            <div className="flex size-8 items-center justify-center rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+            <div className="flex size-8 items-center justify-center rounded-md bg-white/15 text-white">
               <BarChart3 className="size-4" />
             </div>
           </CardHeader>
           <CardContent>
             {isChartLoading ? (
               <div className="space-y-2">
-                <Skeleton className="h-7 w-32" />
-                <Skeleton className="h-3.5 w-40" />
+                <Skeleton className="h-7 w-32 bg-white/20 bg-none animate-pulse" />
+                <Skeleton className="h-3.5 w-40 bg-white/15 bg-none animate-pulse" />
               </div>
             ) : (
               <>
                 <div className="flex items-baseline gap-2">
-                  <span className="text-2xl font-bold tracking-tight">
+                  <span className="text-[28px] leading-none font-semibold tracking-tight tabular-nums">
                     {forecastPoints.length > 0
-                      ? `${numberFormatter.format(totalForecastedVolume)} tx`
+                      ? <><AnimatedNumber value={totalForecastedVolume} format={(v) => numberFormatter.format(Math.round(v))} /> <span className="text-base font-normal opacity-80">tx</span></>
                       : "—"}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-white/75">
                   Expected over selected horizon
                 </p>
               </>
@@ -952,6 +965,10 @@ export function DashboardView() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Capacity Countdown & Forecast Trust Score */}
+      <CapacityCountdownCard onAlertCreated={refreshAlertsFromDb} />
+      <TrustScoreCard />
 
       {/* Prominent AI Copilot Recommendation Hero Card (Forecast Mode only) */}
       {isForecastMode && !isComputingForecast && (
@@ -997,6 +1014,8 @@ export function DashboardView() {
           error={forecastError}
           isForecastMode={isForecastMode}
           selectedHorizon={selectedHorizon}
+          bankId={forecastMeta.bankId}
+          channel={forecastMeta.channel}
         />
       </div>
 

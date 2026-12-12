@@ -69,7 +69,7 @@ function CustomTooltip({ active, payload, label, isForecastMode }) {
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-2 rounded-full bg-red-500" />
+            <span className="size-2 rounded-full bg-destructive" />
             High Severity
           </span>
           <span className="font-mono font-semibold text-foreground">
@@ -78,7 +78,7 @@ function CustomTooltip({ active, payload, label, isForecastMode }) {
         </div>
         <div className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-2 rounded-full bg-yellow-500" />
+            <span className="size-2 rounded-full bg-warning" />
             Medium Severity
           </span>
           <span className="font-mono font-semibold text-foreground">
@@ -122,11 +122,11 @@ export function AlertsTriggeredAreaChart({
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-xs bg-red-500" />
+            <span className="size-2.5 rounded-xs bg-destructive" />
             High
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-xs bg-yellow-500" />
+            <span className="size-2.5 rounded-xs bg-warning" />
             Medium
           </span>
           {isForecastMode && (
@@ -147,20 +147,20 @@ export function AlertsTriggeredAreaChart({
             >
               <defs>
                 <linearGradient id={histHighId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#ef4444" stopOpacity={0.5} />
-                  <stop offset="95%" stopColor="#ef4444" stopOpacity={0.08} />
+                  <stop offset="5%" stopColor="var(--destructive)" stopOpacity={0.5} />
+                  <stop offset="95%" stopColor="var(--destructive)" stopOpacity={0.08} />
                 </linearGradient>
                 <linearGradient id={histMedId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#eab308" stopOpacity={0.45} />
-                  <stop offset="95%" stopColor="#eab308" stopOpacity={0.08} />
+                  <stop offset="5%" stopColor="var(--warning)" stopOpacity={0.45} />
+                  <stop offset="95%" stopColor="var(--warning)" stopOpacity={0.08} />
                 </linearGradient>
                 <linearGradient id={fcstHighId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#ef4444" stopOpacity={0.22} />
-                  <stop offset="95%" stopColor="#ef4444" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--destructive)" stopOpacity={0.22} />
+                  <stop offset="95%" stopColor="var(--destructive)" stopOpacity={0.02} />
                 </linearGradient>
                 <linearGradient id={fcstMedId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#eab308" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="#eab308" stopOpacity={0.02} />
+                  <stop offset="5%" stopColor="var(--warning)" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="var(--warning)" stopOpacity={0.02} />
                 </linearGradient>
               </defs>
 
@@ -194,12 +194,12 @@ export function AlertsTriggeredAreaChart({
               {isForecastMode && (
                 <ReferenceLine
                   x={TODAY_LABEL}
-                  stroke="#94a3b8"
+                  stroke="var(--chart-grid)"
                   strokeDasharray="4 4"
                   label={{
                     value: "Today",
                     position: "insideTopRight",
-                    fill: "#64748b",
+                    fill: "var(--muted-foreground)",
                     fontSize: 11,
                   }}
                 />
@@ -210,7 +210,7 @@ export function AlertsTriggeredAreaChart({
                 type="monotone"
                 dataKey="historicalMedium"
                 name="Historical Medium"
-                stroke="#eab308"
+                stroke="var(--warning)"
                 strokeWidth={2}
                 fill={`url(#${histMedId})`}
                 fillOpacity={1}
@@ -221,7 +221,7 @@ export function AlertsTriggeredAreaChart({
                 type="monotone"
                 dataKey="historicalHigh"
                 name="Historical High"
-                stroke="#ef4444"
+                stroke="var(--destructive)"
                 strokeWidth={2}
                 fill={`url(#${histHighId})`}
                 fillOpacity={1}
@@ -234,7 +234,7 @@ export function AlertsTriggeredAreaChart({
                   type="monotone"
                   dataKey="forecastMedium"
                   name="Forecast Medium"
-                  stroke="#eab308"
+                  stroke="var(--warning)"
                   strokeWidth={2}
                   strokeDasharray="5 5"
                   fill={`url(#${fcstMedId})`}
@@ -249,7 +249,7 @@ export function AlertsTriggeredAreaChart({
                   type="monotone"
                   dataKey="forecastHigh"
                   name="Forecast High"
-                  stroke="#ef4444"
+                  stroke="var(--destructive)"
                   strokeWidth={2}
                   strokeDasharray="5 5"
                   fill={`url(#${fcstHighId})`}

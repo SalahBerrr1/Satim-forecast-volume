@@ -46,7 +46,7 @@ function CustomTooltip({ active, payload, label, showForecast }) {
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-4">
           <span className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="size-2 rounded-full bg-blue-600" />
+            <span className="size-2 rounded-full bg-chart-1" />
             Historical
           </span>
           <span className="font-mono font-semibold text-foreground">
@@ -56,7 +56,7 @@ function CustomTooltip({ active, payload, label, showForecast }) {
         {showForecast && point.forecast != null && (
           <div className="flex items-center justify-between gap-4">
             <span className="flex items-center gap-1.5 text-muted-foreground">
-              <span className="size-2 rounded-full bg-orange-500" />
+              <span className="size-2 rounded-full bg-chart-2" />
               Forecast
             </span>
             <span className="font-mono font-semibold text-foreground">
@@ -91,12 +91,12 @@ export function BankVolumeBarChart({
 
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-xs bg-blue-600" />
+            <span className="size-2.5 rounded-xs bg-chart-1" />
             Historical
           </span>
           {isForecastMode && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="size-2.5 rounded-xs bg-orange-500" />
+              <span className="size-2.5 rounded-xs bg-chart-2" />
               Forecast
             </span>
           )}
@@ -120,8 +120,8 @@ export function BankVolumeBarChart({
                   x2="0"
                   y2="1"
                 >
-                  <stop offset="0%" stopColor="#2563eb" stopOpacity={1} />
-                  <stop offset="100%" stopColor="#60a5fa" stopOpacity={0.75} />
+                  <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-1)" stopOpacity={0.75} />
                 </linearGradient>
                 <linearGradient
                   id={forecastGradientId}
@@ -130,8 +130,8 @@ export function BankVolumeBarChart({
                   x2="0"
                   y2="1"
                 >
-                  <stop offset="0%" stopColor="#f97316" stopOpacity={1} />
-                  <stop offset="100%" stopColor="#fdba74" stopOpacity={0.8} />
+                  <stop offset="0%" stopColor="var(--chart-2)" stopOpacity={1} />
+                  <stop offset="100%" stopColor="var(--chart-2)" stopOpacity={0.8} />
                 </linearGradient>
               </defs>
 

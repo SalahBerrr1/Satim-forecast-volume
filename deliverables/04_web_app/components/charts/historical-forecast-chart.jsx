@@ -21,8 +21,10 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { getRiskLevel } from "@/lib/risk-classification"
+import { PeakExplainSheet } from "@/components/charts/peak-explain-sheet"
 
 const numberFormatter = new Intl.NumberFormat("en-US")
 
@@ -47,7 +49,7 @@ function formatTickByHorizon(rawValue, horizon) {
 
 function formatAxisVolume(value) {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000) return `${Math.round(value / 1_000)}k`
+  if (value >= 1_000) return `${Number((value / 1_000).toFixed(1))}k`
   return String(value)
 }
 
@@ -91,7 +93,7 @@ function CustomTooltip({ active, payload, label, historicalAverage = 0 }) {
         {hasHistorical && (
           <div className="flex items-center justify-between gap-4">
             <span className="flex items-center gap-1.5 text-muted-foreground">
-              <span className="size-2 rounded-full bg-blue-600" />
+              <span className="size-2 rounded-full bg-chart-1" />
               Historical Volume
             </span>
             <span className="font-mono font-semibold text-foreground">
@@ -103,7 +105,7 @@ function CustomTooltip({ active, payload, label, historicalAverage = 0 }) {
         {hasForecast && (
           <div className="flex items-center justify-between gap-4">
             <span className="flex items-center gap-1.5 text-muted-foreground">
-              <span className="size-2 rounded-full bg-orange-500" />
+              <span className="size-2 rounded-full bg-chart-2" />
               Forecast Volume
             </span>
             <span className="font-mono font-semibold text-foreground">
@@ -156,7 +158,18 @@ export function HistoricalForecastChart({
   error = null,
   isForecastMode = false,
   selectedHorizon = "24h",
+  bankId = null,
+  channel = "MOBILE",
 }) {
+  const [explainOpen, setExplainOpen] = React.useState(false)
+  const [selectedPeakTs, setSelectedPeakTs] = React.useState(null)
+
+  const openExplain = React.useCallback((ts) => {
+    if (!ts) return
+    setSelectedPeakTs(ts)
+    setExplainOpen(true)
+  }, [])
+
   const chartData = React.useMemo(
     () =>
       data.map((item) => ({
@@ -251,8 +264,8 @@ export function HistoricalForecastChart({
             cx={cx}
             cy={cy}
             r={5.5}
-            fill="#ef4444"
-            stroke="#ffffff"
+            fill="var(--destructive)"
+            stroke="var(--card)"
             strokeWidth={2}
           />
         )
@@ -264,7 +277,7 @@ export function HistoricalForecastChart({
           cx={cx}
           cy={cy}
           r={3}
-          fill="#2563eb"
+          fill="var(--chart-1)"
           strokeWidth={0}
         />
       )
@@ -272,23 +285,67 @@ export function HistoricalForecastChart({
     [riskThresholds, showDots]
   )
 
+  const topForecastPeaks = React.useMemo(() => {
+    if (!isForecastMode) return []
+    const forecastOnly = chartData.filter(
+      (d) => d.forecast != null && d.historical == null
+    )
+    if (forecastOnly.length === 0) return []
+    const flagged = forecastOnly.filter((d) => d.expected_peak)
+    const pool =
+      flagged.length > 0
+        ? flagged
+        : [...forecastOnly]
+            .sort((a, b) => (b.forecast ?? 0) - (a.forecast ?? 0))
+            .slice(0, 3)
+    return [...pool]
+      .sort((a, b) => (b.forecast ?? 0) - (a.forecast ?? 0))
+      .slice(0, 4)
+  }, [chartData, isForecastMode])
+
+  const peakKeySet = React.useMemo(
+    () => new Set(topForecastPeaks.map((p) => p.xKey)),
+    [topForecastPeaks]
+  )
+
   const renderForecastDot = React.useCallback(
     (dotProps) => {
       const { cx, cy, payload, index } = dotProps
       if (cx == null || cy == null || payload?.forecast == null) return null
-      const isCritical =
-        riskThresholds && payload.forecast > riskThresholds.critical
-      if (isCritical) {
+      const isPeakMarker =
+        Boolean(payload?.expected_peak) ||
+        (riskThresholds && payload.forecast > riskThresholds.critical) ||
+        peakKeySet.has(payload.xKey)
+      if (isPeakMarker && payload.historical == null) {
+        const ts = payload.rawTime || payload.xKey
         return (
-          <circle
-            key={`fcst-crit-${index}`}
-            cx={cx}
-            cy={cy}
-            r={5}
-            fill="#ef4444"
-            stroke="#ffffff"
-            strokeWidth={2}
-          />
+          <g
+            key={`fcst-peak-${index}`}
+            role="button"
+            tabIndex={0}
+            aria-label={`Explain peak at ${payload.date}`}
+            style={{ cursor: "pointer" }}
+            onClick={(e) => {
+              e.stopPropagation()
+              openExplain(ts)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault()
+                openExplain(ts)
+              }
+            }}
+          >
+            <circle cx={cx} cy={cy} r={8} fill="var(--serious)" fillOpacity={0.18} />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={5}
+              fill="var(--serious)"
+              stroke="var(--card)"
+              strokeWidth={2}
+            />
+          </g>
         )
       }
       if (!showDots) return null
@@ -298,12 +355,12 @@ export function HistoricalForecastChart({
           cx={cx}
           cy={cy}
           r={3}
-          fill="#f97316"
+          fill="var(--chart-2)"
           strokeWidth={0}
         />
       )
     },
-    [riskThresholds, showDots]
+    [riskThresholds, showDots, peakKeySet, openExplain]
   )
 
   return (
@@ -334,17 +391,17 @@ export function HistoricalForecastChart({
         {/* Clean inline legend */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
-            <span className="h-0.5 w-4 rounded-full bg-blue-600" />
+            <span className="h-0.5 w-4 rounded-full bg-chart-1" />
             Historical
           </span>
           {isForecastMode && (
             <>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-0.5 w-4 border-t-2 border-dashed border-orange-500" />
+                <span className="h-0.5 w-4 border-t-2 border-dashed border-chart-2" />
                 Forecast
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="h-2.5 w-4 rounded-xs bg-orange-500/20 ring-1 ring-orange-500/35" />
+                <span className="h-2.5 w-4 rounded-xs bg-chart-2/20 ring-1 ring-chart-2/35" />
                 Uncertainty Band
               </span>
             </>
@@ -387,8 +444,8 @@ export function HistoricalForecastChart({
                     x2="0"
                     y2="1"
                   >
-                    <stop offset="5%" stopColor="#f97316" stopOpacity={0.28} />
-                    <stop offset="95%" stopColor="#f97316" stopOpacity={0.08} />
+                    <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.28} />
+                    <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0.08} />
                   </linearGradient>
                 </defs>
 
@@ -396,31 +453,31 @@ export function HistoricalForecastChart({
                 <ReferenceArea
                   y1={0}
                   y2={Math.min(riskThresholds.medium, yAxisMax)}
-                  fill="#22c55e"
-                  fillOpacity={0.1}
+                  fill="var(--success)"
+                  fillOpacity={0.06}
                 />
                 {yAxisMax > riskThresholds.medium && (
                   <ReferenceArea
                     y1={riskThresholds.medium}
                     y2={Math.min(riskThresholds.high, yAxisMax)}
-                    fill="#eab308"
-                    fillOpacity={0.15}
+                    fill="var(--warning)"
+                    fillOpacity={0.08}
                   />
                 )}
                 {yAxisMax > riskThresholds.high && (
                   <ReferenceArea
                     y1={riskThresholds.high}
                     y2={Math.min(riskThresholds.critical, yAxisMax)}
-                    fill="#f97316"
-                    fillOpacity={0.2}
+                    fill="var(--serious)"
+                    fillOpacity={0.1}
                   />
                 )}
                 {yAxisMax > riskThresholds.critical && (
                   <ReferenceArea
                     y1={riskThresholds.critical}
                     y2={yAxisMax}
-                    fill="#ef4444"
-                    fillOpacity={0.25}
+                    fill="var(--destructive)"
+                    fillOpacity={0.12}
                   />
                 )}
 
@@ -463,12 +520,12 @@ export function HistoricalForecastChart({
                 {forecastStartKey && (
                   <ReferenceLine
                     x={forecastStartKey}
-                    stroke="#94a3b8"
+                    stroke="var(--chart-grid)"
                     strokeDasharray="3 3"
                     label={{
                       value: "Forecast Start",
                       position: "insideTopRight",
-                      fill: "#64748b",
+                      fill: "var(--muted-foreground)",
                       fontSize: 11,
                     }}
                   />
@@ -479,37 +536,37 @@ export function HistoricalForecastChart({
                   <>
                     <ReferenceLine
                       y={riskThresholds.medium}
-                      stroke="#eab308"
+                      stroke="var(--warning)"
                       strokeDasharray="4 4"
                       strokeOpacity={0.85}
                       label={{
                         value: "Medium",
                         position: "insideTopLeft",
-                        fill: "#ca8a04",
+                        fill: "var(--warning)",
                         fontSize: 10,
                       }}
                     />
                     <ReferenceLine
                       y={riskThresholds.high}
-                      stroke="#f97316"
+                      stroke="var(--chart-2)"
                       strokeDasharray="4 4"
                       strokeOpacity={0.85}
                       label={{
                         value: "High",
                         position: "insideTopLeft",
-                        fill: "#ea580c",
+                        fill: "var(--serious)",
                         fontSize: 10,
                       }}
                     />
                     <ReferenceLine
                       y={riskThresholds.critical}
-                      stroke="#ef4444"
+                      stroke="var(--destructive)"
                       strokeDasharray="4 4"
                       strokeOpacity={0.9}
                       label={{
                         value: "Critical",
                         position: "insideTopLeft",
-                        fill: "#dc2626",
+                        fill: "var(--destructive)",
                         fontSize: 10,
                       }}
                     />
@@ -522,7 +579,7 @@ export function HistoricalForecastChart({
                     type="monotone"
                     dataKey="uncertainty_band"
                     name="Uncertainty (Lower–Upper)"
-                    stroke="#fdba74"
+                    stroke="var(--chart-2)"
                     strokeWidth={1}
                     strokeOpacity={0.6}
                     fill="url(#uncertaintyBandGradient)"
@@ -538,10 +595,10 @@ export function HistoricalForecastChart({
                   type="monotone"
                   dataKey="historical"
                   name="Historical Volume"
-                  stroke="#2563eb"
+                  stroke="var(--chart-1)"
                   strokeWidth={2.5}
                   dot={renderHistoricalDot}
-                  activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
+                  activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--card)" }}
                   isAnimationActive={false}
                 />
 
@@ -551,11 +608,11 @@ export function HistoricalForecastChart({
                     type="monotone"
                     dataKey="forecast"
                     name="Forecast Volume"
-                    stroke="#f97316"
+                    stroke="var(--chart-2)"
                     strokeWidth={2.5}
                     strokeDasharray="6 4"
                     dot={renderForecastDot}
-                    activeDot={{ r: 5, strokeWidth: 2, stroke: "#ffffff" }}
+                    activeDot={{ r: 5, strokeWidth: 2, stroke: "var(--card)" }}
                     isAnimationActive={true}
                     animationDuration={650}
                     animationEasing="ease-out"
@@ -566,29 +623,51 @@ export function HistoricalForecastChart({
           </div>
         )}
 
+        {/* Clickable Peak Strip ("Why this peak?") */}
+        {isForecastMode && topForecastPeaks.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
+            <span className="font-mono text-[11px] tracking-[0.16em] text-muted-foreground uppercase">
+              Why this peak?
+            </span>
+            {topForecastPeaks.map((pt) => (
+              <Button
+                key={pt.xKey}
+                type="button"
+                size="xs"
+                variant="outline"
+                className="gap-1.5 font-mono text-[11px] tabular-nums hover:border-serious/50 hover:text-serious"
+                onClick={() => openExplain(pt.rawTime || pt.xKey)}
+              >
+                <span className="size-1.5 rounded-full bg-serious" />
+                {pt.date} · {numberFormatter.format(Math.round(pt.forecast))} tx
+              </Button>
+            ))}
+          </div>
+        )}
+
         {/* Risk Classification Threshold Legend (Absolute Numbers) */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
             <span className="inline-flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full bg-green-500" />
+              <span className="size-2.5 rounded-full bg-success" />
               {riskThresholds
                 ? `Low Risk (< ${numberFormatter.format(riskThresholds.medium)} tx)`
                 : "Low Risk (< 20% spike)"}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full bg-yellow-500" />
+              <span className="size-2.5 rounded-full bg-warning" />
               {riskThresholds
                 ? `Medium Risk (${numberFormatter.format(riskThresholds.medium)} - ${numberFormatter.format(riskThresholds.high)} tx)`
                 : "Medium Risk (20-50% spike)"}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full bg-orange-500" />
+              <span className="size-2.5 rounded-full bg-chart-2" />
               {riskThresholds
                 ? `High Risk (${numberFormatter.format(riskThresholds.high)} - ${numberFormatter.format(riskThresholds.critical)} tx)`
                 : "High Risk (50-100% spike)"}
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="size-2.5 rounded-full bg-red-500" />
+              <span className="size-2.5 rounded-full bg-destructive" />
               {riskThresholds
                 ? `Critical Risk (> ${numberFormatter.format(riskThresholds.critical)} tx)`
                 : "Critical Risk (> 100% spike)"}
@@ -601,6 +680,13 @@ export function HistoricalForecastChart({
           )}
         </div>
       </CardContent>
+      <PeakExplainSheet
+        open={explainOpen}
+        onOpenChange={setExplainOpen}
+        ts={selectedPeakTs}
+        bankId={bankId}
+        channel={channel}
+      />
     </Card>
   )
 }

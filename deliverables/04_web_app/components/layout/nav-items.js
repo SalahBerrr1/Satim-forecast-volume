@@ -8,6 +8,9 @@ import {
   Settings,
   BarChart3,
   SlidersHorizontal,
+  BrainCircuit,
+  Flame,
+  FileText,
 } from "lucide-react"
 
 export const TOP_DIRECT_ITEM = {
@@ -50,6 +53,13 @@ export const NAV_GROUPS = [
         description: "Validate declared events (bank admin: bank-only events; central admin: network events)",
         allowedRoles: ["bank_admin", "central_admin"],
       },
+      {
+        title: "Morning Brief",
+        href: "/brief",
+        icon: FileText,
+        description: "Daily operational summary, PDF download, and central brief dispatch",
+        allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
+      },
     ],
   },
   {
@@ -63,6 +73,20 @@ export const NAV_GROUPS = [
         href: "/alerts",
         icon: Bell,
         description: "Volume anomalies and liquidity threshold alerts",
+        allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
+      },
+      {
+        title: "How the model thinks",
+        href: "/explainability",
+        icon: BrainCircuit,
+        description: "Global forecast drivers, business effects, and trust checks",
+        allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
+      },
+      {
+        title: "Stress Map",
+        href: "/stress-map",
+        icon: Flame,
+        description: "168-hour capacity utilization across banks",
         allowedRoles: ["Central Admin", "Bank Admin", "Bank User"],
       },
     ],

@@ -7,9 +7,11 @@ This folder is the complete submission: the data analysis, the forecasting model
 ```
 deliverables/
 ├── 01_data_quality/        Quality control and exploratory analysis, done before training (2 notebooks)
-├── 02_forecasting_model/   Forecasting models, one-time test evaluation, peak detection, saved production models (3 notebooks)
+├── 02_forecasting_model/   Forecasting models, one-time test evaluation, peak detection, explainability, saved production models (4 notebooks)
 ├── 03_backend/             Python backend: live_api/ (forecast, what-if, alerts from the saved models) + the team's FastAPI engine
-├── 04_web_app/             Next.js web application: dashboard, event calendar, declarations, approvals, alerts, roles
+├── 04_web_app/             Next.js web application: dashboard, event calendar, declarations, approvals, alerts, explainability, stress map, morning brief, roles
+├── 05_srs/                 Software Requirements Specification with UML diagrams (PDF)
+├── 06_pitch/               Pitch slides, 5 minutes (PowerPoint)
 ├── database/               Local PostgreSQL: migrations (schema, Row Level Security, audit trigger), seed, isolation tests
 └── docker-compose.yml      One command starts the database, its setup and the forecasting API
 ```
@@ -26,6 +28,7 @@ Everything runs on this machine: no hosted database, no cloud deployment. Prereq
 ```bash
 cd deliverables
 cp .env.example .env                 # fill in: two database passwords, the three demo passwords below, a SERVICE_TOKEN
+# the saved models must be in 02_forecasting_model/models_final/ (174 MB, not in git yet: ask the team)
 docker compose up -d --build         # PostgreSQL 16 + migrations + seed (first start only) + forecasting API on 127.0.0.1:8010
 
 cd 04_web_app
@@ -59,7 +62,7 @@ The other banks follow the same pattern (`monetique.admin@bnk03.dz`, `cartes.adm
 
 **Checks:**
 - `npm run test:isolation` (SQL, 18 checks) and `node test-http-isolation.mjs` (HTTP, 19 checks) in `database/`;
-- `python -m pytest -q tests` (7 checks) in `03_backend/live_api/`.
+- `python -m pytest -q tests` (20 checks) in `03_backend/live_api/`, with `DATABASE_URL` set to the local database.
 
 ---
 
@@ -70,7 +73,7 @@ The other banks follow the same pattern (`monetique.admin@bnk03.dz`, `cartes.adm
 | 1 | **Forecast quality** (20%): error on test data vs a simple baseline | `02_forecasting_model`: test WAPE **8.36% / 9.85% / 9.91%** at +1 h / +24 h / +168 h, against **17.76%** for the seasonal-naive baseline. The test set was scored once. |
 | 2 | **Event handling** (15%): calendar, adding events, effect on forecasts | `01_data_quality` Part 2 measures every event's effect (from ×0.35 to ×1.96). `02_forecasting_model` Part 1 shows an approved declaration raising the forecast by **+32.7%** while a pending one changes nothing. The app implements the calendar and declarations. |
 | 3 | **Dashboard usefulness** (15%) | `04_web_app` (dashboard, filters, calendar, approvals, alerts), fed live by the forecasting API: P10/P50/P90 for the next 168 h, an "expected volume peak" flag from the peak classifier, alerts with priority, reason and suggested verification, and a capacity watch against `capacity_tx_per_hour`. |
-| 4 | **Innovation and explainability** (15%) | A counterfactual baseline and joint regression to separate overlapping events (`01` Part 2), per-feature-group contributions and estimated event effects (`02` Part 1), and calibrated P10–P90 intervals using conformal prediction (`02`). |
+| 4 | **Innovation and explainability** (15%) | Counterfactual baseline (`01` Part 2), per-feature TreeSHAP explanations (`02_forecasting_model/part4_explainability.ipynb`), live peak explanations (`/explain` & `"Why this peak?"`), global explainability dashboard (`"How the model thinks"` at `/explainability`), and conformal P10–P90 intervals (`02`). |
 | 5 | **Feasibility, demo, pitch** (15%) | One local stack: `docker compose up` starts PostgreSQL and the live forecasting API, which serves the saved production models (`02/models_final/` + manifest). The web app runs with `npm run dev`. Notebooks rerun end to end. |
 | 6 | **Security and access** (10%) | Three roles with server-side sessions. **PostgreSQL Row Level Security** on every bank-scoped table, using a restricted database role (no superuser, no BYPASSRLS, owns no table). Approvals: the bank admin validates bank-only events, the central admin the others. The **audit trail is written by a database trigger**. Proven by 18 SQL and 19 HTTP isolation checks (`database/`). Data-side evidence: a bank's declared events move only that bank (`01` Part 2 §5). |
 | 7 | **Use of AI and Google technologies** (10%) | The AI assistant in `04_web_app`. See also the AI-tools disclosure in §6 below. |
@@ -124,4 +127,5 @@ The brief requires disclosing all AI tools and models used during development.
 | Tool / model | Used for |
 |---|---|
 | **Claude Code (Anthropic), model Claude Opus 5.5** | Helped write the data-analysis and forecasting notebooks (`01_data_quality`, `02_forecasting_model`), and the documentation in these folders. Every number reported comes from an executed notebook, and the team reviewed the results. |
+| **Gemini (Google)**, used as a coding agent | Helped build the peak explanations, capacity countdown, event replay, trust score, stress map, morning brief, outage tools and what-if chat. |
 | *(team to complete)* | Other AI tools used for the web app, backend or AI assistant (e.g. Gemini / Google AI Studio, AI Grid, Groq). |

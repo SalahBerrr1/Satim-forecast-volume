@@ -25,7 +25,10 @@ Satim-forecast-volume/
     ├── 01_data_quality/          ← quality control and exploratory analysis (notebooks)
     ├── 02_forecasting_model/     ← forecasting models, evaluation, saved models (notebooks)
     ├── 03_backend/               ← Python FastAPI forecasting engine
-    └── 04_web_app/               ← Next.js web application (dashboard, calendar, alerts, roles)
+    ├── 04_web_app/               ← Next.js web application (dashboard, calendar, alerts, roles)
+    ├── 05_srs/                   ← Software Requirements Specification (PDF)
+    ├── 06_pitch/                 ← pitch slides (PowerPoint)
+    └── database/                 ← PostgreSQL migrations, seed, isolation tests
 ```
 
 ## Architecture
@@ -48,6 +51,8 @@ docker compose up -d --build                  # database + setup + forecasting A
 cd 04_web_app && cp .env.example .env.local   # fill in DATABASE_URL, SESSION_SECRET, FORECAST_API_URL, SERVICE_TOKEN
 npm install && npm run dev                    # http://localhost:3000
 ```
+
+**Repository:** https://github.com/SalahBerrr1/Satim-forecast-volume
 
 ## Team members
 
